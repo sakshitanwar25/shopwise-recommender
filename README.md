@@ -27,14 +27,31 @@ Completed:
 - [x] Automated validation tests
 - [x] Phase 1 documentation
 
-Upcoming:
+### Phase 2 — Evaluation Framework & Popularity Baseline
 
-- [ ] Train-only filtering / eligibility
-- [ ] Popularity baseline
+**Status: Complete**
+
+- [x] Top-K ranking metrics (`Precision@K`, `Recall@K`, `NDCG@K`, `MAP@K`, `MRR`, `HitRate@K`)
+- [x] Temporal offline evaluator (`src/evaluation/evaluator.py`)
+- [x] Time-decayed, event-weighted `PopularityRecommender` (`src/recommenders/popularity.py`)
+- [x] Automated evaluation & recommender tests
+
+### Phase 3 — Content-Based, Hybrid & Category-Aware Recommendations
+
+**Status: Complete (Pending Review)**
+
+- [x] Product metadata enrichment (`data/processed/enriched_items.parquet`)
+- [x] `all-MiniLM-L6-v2` item embeddings (`data/processed/item_embeddings_v2.parquet`)
+- [x] `ContentBasedRecommender` with recency- and rating-weighted user profiles
+- [x] `HybridRecommender` (single-user `recommend()` and `recommend_batch()`)
+- [x] Validated product taxonomy (`inferred_category`) & category-aware popularity fallback
+- [x] Offline validation/test evaluation, cold-start evaluation, and quality audits (`docs/phase-3-content-hybrid.md`, `docs/product-taxonomy.md`)
+
+Upcoming (Phase 4 & Phase 5):
+
 - [ ] Collaborative filtering baseline
 - [ ] Candidate generation
 - [ ] Ranking model
-- [ ] Offline Top-K evaluation
 - [ ] FastAPI serving
 - [ ] Dockerized inference
 - [ ] Monitoring and deployment

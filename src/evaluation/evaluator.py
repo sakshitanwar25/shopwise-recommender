@@ -1,3 +1,4 @@
+
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
@@ -23,34 +24,25 @@ class EvaluationResult:
     hit_rate_at_k: float
     users_evaluated: int
 
-
 Recommender = Callable[
     [int, Sequence[int], int],
     Sequence[int],
 ]
 
+BatchRecommender = Callable[
+    [Mapping[int, list[Mapping[str, object]]], int],
+    Mapping[int, Sequence[int]],
+]
 
 def evaluate_recommender(
     interactions: Sequence[Mapping[str, object]],
     recommender: Recommender,
     k: int = 10,
     evaluation_split: str = "validation",
+    batch_recommender: BatchRecommender | None = None,
 ) -> EvaluationResult:
-    """
-    Evaluate a recommender using one held-out split.
+    """Evaluate a recommender on one held-out temporal split."""
 
-    Each interaction must contain:
-        user_id
-        item_id
-        split
-
-    The recommender receives:
-        user_id
-        training_history
-        k
-
-    and must return a ranked sequence of item IDs.
-    """
     if k <= 0:
         raise ValueError("k must be greater than 0")
 
@@ -60,6 +52,9 @@ def evaluate_recommender(
         )
 
     train_history: dict[int, list[int]] = {}
+    train_history_rows: dict[
+        int, list[Mapping[str, object]]
+    ] = {}
     held_out_items: dict[int, set[int]] = {}
 
     for interaction in interactions:
@@ -69,6 +64,9 @@ def evaluate_recommender(
 
         if split == "train":
             train_history.setdefault(user_id, []).append(item_id)
+            train_history_rows.setdefault(user_id, []).append(
+                interaction
+            )
 
         elif split == evaluation_split:
             held_out_items.setdefault(user_id, set()).add(item_id)
@@ -78,6 +76,20 @@ def evaluate_recommender(
 
         else:
             raise ValueError(f"Unsupported split: {split}")
+
+    # Generate recommendations only for eligible evaluation users.
+    batch_results: Mapping[int, Sequence[int]] = {}
+
+    if batch_recommender is not None:
+        eligible_user_histories = {
+            user_id: train_history_rows[user_id]
+            for user_id in held_out_items
+            if user_id in train_history_rows
+        }
+        batch_results = batch_recommender(
+            eligible_user_histories,
+            k,
+        )
 
     metric_totals = {
         "precision": 0.0,
@@ -96,41 +108,28 @@ def evaluate_recommender(
         if not history:
             continue
 
-        recommendations = recommender(user_id, history, k)
+        if batch_recommender is not None:
+            recommendations = batch_results.get(user_id, [])
+        else:
+            recommendations = recommender(user_id, history, k)
 
         metric_totals["precision"] += precision_at_k(
-            recommendations,
-            relevant_items,
-            k,
+            recommendations, relevant_items, k
         )
-
         metric_totals["recall"] += recall_at_k(
-            recommendations,
-            relevant_items,
-            k,
+            recommendations, relevant_items, k
         )
-
         metric_totals["ndcg"] += ndcg_at_k(
-            recommendations,
-            relevant_items,
-            k,
+            recommendations, relevant_items, k
         )
-
         metric_totals["map"] += map_at_k(
-            recommendations,
-            relevant_items,
-            k,
+            recommendations, relevant_items, k
         )
-
         metric_totals["mrr"] += mrr(
-            recommendations,
-            relevant_items,
+            recommendations, relevant_items
         )
-
         metric_totals["hit_rate"] += hit_rate_at_k(
-            recommendations,
-            relevant_items,
-            k,
+            recommendations, relevant_items, k
         )
 
         users_evaluated += 1

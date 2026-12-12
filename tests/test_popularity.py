@@ -139,3 +139,74 @@ def test_category_specific_popularity():
     )
 
     assert recommendations == [100, 200]
+
+
+def test_unknown_category_falls_back_to_global_popularity():
+    interactions = [
+        make_interaction(1, 100),
+        make_interaction(2, 100),
+        make_interaction(1, 200),
+        make_interaction(3, 300),
+    ]
+    categories = {100: "skincare", 200: "haircare", 300: "makeup"}
+
+    recommender = PopularityRecommender()
+    recommender.fit(interactions, item_categories=categories)
+
+    recommendations = recommender.recommend(
+        user_id=4,
+        k=2,
+        context={"category": "nonexistent"},
+    )
+
+    assert recommendations == [100, 200]
+
+
+def test_empty_category_falls_back_to_global_popularity():
+    interactions = [
+        make_interaction(1, 100),
+        make_interaction(2, 100),
+        make_interaction(1, 200),
+    ]
+    categories = {100: "skincare", 200: "haircare"}
+
+    recommender = PopularityRecommender()
+    recommender.fit(interactions, item_categories=categories)
+
+    assert recommender.recommend(
+        user_id=4,
+        k=2,
+        context={"category": ""},
+    ) == [100, 200]
+    assert recommender.recommend(
+        user_id=4,
+        k=2,
+        context={"category": "   "},
+    ) == [100, 200]
+
+
+def test_category_popularity_fills_remaining_slots_with_global_fallback():
+    interactions = [
+        make_interaction(1, 100),
+        make_interaction(2, 100),
+        make_interaction(3, 100),
+        make_interaction(1, 200),
+        make_interaction(2, 300),
+    ]
+    categories = {
+        100: "haircare",
+        200: "skincare",
+        300: "makeup",
+    }
+
+    recommender = PopularityRecommender()
+    recommender.fit(interactions, item_categories=categories)
+
+    recommendations = recommender.recommend(
+        user_id=4,
+        k=3,
+        context={"category": "skincare"},
+    )
+
+    assert recommendations == [200, 100, 300]
+    assert len(recommendations) == len(set(recommendations))

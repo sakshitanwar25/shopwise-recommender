@@ -82,15 +82,16 @@ class PopularityRecommender:
             )
 
             if item_categories and item_id in item_categories:
-                category = item_categories[item_id]
+                category = str(item_categories[item_id]).strip()
 
-                if category not in category_scores:
-                    category_scores[category] = {}
+                if category:
+                    if category not in category_scores:
+                        category_scores[category] = {}
 
-                category_scores[category][item_id] = (
-                    category_scores[category].get(item_id, 0.0)
-                    + score
-                )
+                    category_scores[category][item_id] = (
+                        category_scores[category].get(item_id, 0.0)
+                        + score
+                    )
 
         self._ranking = self._sort_scores(global_scores)
 
@@ -108,29 +109,38 @@ class PopularityRecommender:
         context: Mapping[str, object] | None = None,
         history: Iterable[int] | None = None,
     ) -> list[int]:
-        """Return top-k popular unseen items."""
+        """Return top-k popular unseen items, with optional category priority."""
 
         del user_id
 
         if k <= 0:
             raise ValueError("k must be greater than 0")
 
-        seen_items = set(history or [])
+        seen_or_selected = set(history or [])
+        recommendations: list[int] = []
 
-        ranking = self._ranking
+        primary_ranking = self._ranking
+        if context and context.get("category") is not None:
+            category = str(context["category"]).strip()
+            if category and category in self._category_rankings:
+                primary_ranking = self._category_rankings[category]
 
-        if context and context.get("category"):
-            category = str(context["category"])
-            ranking = self._category_rankings.get(
-                category,
-                self._ranking,
-            )
+        for item_id in primary_ranking:
+            if item_id not in seen_or_selected:
+                recommendations.append(item_id)
+                seen_or_selected.add(item_id)
+                if len(recommendations) == k:
+                    return recommendations
 
-        return [
-            item_id
-            for item_id in ranking
-            if item_id not in seen_items
-        ][:k]
+        if primary_ranking is not self._ranking:
+            for item_id in self._ranking:
+                if item_id not in seen_or_selected:
+                    recommendations.append(item_id)
+                    seen_or_selected.add(item_id)
+                    if len(recommendations) == k:
+                        return recommendations
+
+        return recommendations
 
     @classmethod
     def _get_weight(
