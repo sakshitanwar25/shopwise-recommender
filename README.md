@@ -38,7 +38,7 @@ Completed:
 
 ### Phase 3 — Content-Based, Hybrid & Category-Aware Recommendations
 
-**Status: Complete (Pending Review)**
+**Status: Complete**
 
 - [x] Product metadata enrichment (`data/processed/enriched_items.parquet`)
 - [x] `all-MiniLM-L6-v2` item embeddings (`data/processed/item_embeddings_v2.parquet`)
@@ -47,9 +47,18 @@ Completed:
 - [x] Validated product taxonomy (`inferred_category`) & category-aware popularity fallback
 - [x] Offline validation/test evaluation, cold-start evaluation, and quality audits (`docs/phase-3-content-hybrid.md`, `docs/product-taxonomy.md`)
 
-Upcoming (Phase 4 & Phase 5):
+### Phase 4 — Collaborative Filtering
 
-- [ ] Collaborative filtering baseline
+**Status: Complete (Pending Review)**
+
+- [x] Sparse interaction matrix engineering (`src/features/interaction_matrix.py`) with `binary`, `positive_only`, and `confidence_weighted` weighting
+- [x] Sparse Top-N `ItemItemCFRecommender` (`src/recommenders/item_item_cf.py`, `docs/phase-4-item-item-cf.md`)
+- [x] Query-time sparse User-User CF feasibility benchmark & evidence-based rejection (`docs/phase-4-user-user-cf.md`)
+- [x] Hu-Koren-Volinsky Weighted Implicit ALS (`src/recommenders/implicit_mf.py`, `docs/phase-4-implicit-matrix-factorization.md`) & PyTorch CPU BPR feasibility benchmark (`reports/phase-4/bpr_feasibility.md`)
+- [x] Validation tuning, unified validation/test evaluation, cold-start integration, and automated unit/numerical tests (`docs/phase-4-collaborative-filtering.md`)
+
+Upcoming (Phase 5):
+
 - [ ] Candidate generation
 - [ ] Ranking model
 - [ ] FastAPI serving
