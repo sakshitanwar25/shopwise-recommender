@@ -1,0 +1,34 @@
+services:
+  shopwise-api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: shopwise-recommender-api
+    ports:
+      - "8000:8000"
+    environment:
+      SHOPWISE_HOST: "0.0.0.0"
+      SHOPWISE_PORT: "8000"
+      SHOPWISE_LOG_LEVEL: "INFO"
+      SHOPWISE_CORS_ORIGINS: '["http://localhost:3000","http://127.0.0.1:3000"]'
+      SHOPWISE_MAX_K: "100"
+      SHOPWISE_MAX_BATCH_SIZE: "100"
+      SHOPWISE_DEFAULT_POOL_SIZE: "200"
+      SHOPWISE_REQUEST_TIMEOUT_SECONDS: "30.0"
+      SHOPWISE_COLD_START_POLICY: "preserve_phase5"
+      SHOPWISE_TRAIN_PATH: "/app/data/processed/train_interactions.parquet"
+      SHOPWISE_ITEMS_PATH: "/app/data/processed/enriched_items.parquet"
+      SHOPWISE_EMBEDDINGS_PATH: "/app/data/processed/item_embeddings_v2.parquet"
+      SHOPWISE_ITEM_ITEM_CF_DIR: "/app/data/models/item_item_cf"
+      SHOPWISE_IMPLICIT_ALS_DIR: "/app/data/models/implicit_als"
+      SHOPWISE_RANKER_DIR: "/app/data/models/best_ranker"
+      SHOPWISE_LOAD_MODELS_ON_STARTUP: "true"
+    volumes:
+      - ./data:/app/data:ro
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+    restart: unless-stopped
