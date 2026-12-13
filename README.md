@@ -49,7 +49,7 @@ Completed:
 
 ### Phase 4 — Collaborative Filtering
 
-**Status: Complete (Pending Review)**
+**Status: Complete**
 
 - [x] Sparse interaction matrix engineering (`src/features/interaction_matrix.py`) with `binary`, `positive_only`, and `confidence_weighted` weighting
 - [x] Sparse Top-N `ItemItemCFRecommender` (`src/recommenders/item_item_cf.py`, `docs/phase-4-item-item-cf.md`)
@@ -57,10 +57,18 @@ Completed:
 - [x] Hu-Koren-Volinsky Weighted Implicit ALS (`src/recommenders/implicit_mf.py`, `docs/phase-4-implicit-matrix-factorization.md`) & PyTorch CPU BPR feasibility benchmark (`reports/phase-4/bpr_feasibility.md`)
 - [x] Validation tuning, unified validation/test evaluation, cold-start integration, and automated unit/numerical tests (`docs/phase-4-collaborative-filtering.md`)
 
-Upcoming (Phase 5):
+### Phase 5 — Multi-Source Candidate Generation
 
-- [ ] Candidate generation
-- [ ] Ranking model
+**Status: Complete**
+
+- [x] Modular `src/candidate_generation/` package integrating Popularity, Content-Based, Item-Item CF, and Implicit ALS generators with shared orchestrator and YAML/dict configuration (`docs/phase-5-architecture.md`)
+- [x] Deduplication preserving full source attribution, raw source scores, and intra-source ranks (`src/candidate_generation/candidate_merger.py`)
+- [x] Four fusion strategies (`rrf`, `minmax_weighted`, `rank_weighted`, `union`), configurable `isolate` / `fail_fast` failure policies, and explicit cold-start popularity fallback
+- [x] Full validation evaluation across `K = 50, 100, 200, 500` (`CandidateRecall@500 = 0.106739`, `89.99%` catalog coverage), source overlap/ablation studies, segment analysis (`91,783` cold-start users), and latency benchmarks (`17.68 ms/user` batched) (`docs/phase-5-candidate-generation.md`)
+
+Upcoming (Phase 6+):
+
+- [ ] Ranking model (Learning-to-Rank over multi-source candidate features)
 - [ ] FastAPI serving
 - [ ] Dockerized inference
 - [ ] Monitoring and deployment

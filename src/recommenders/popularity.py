@@ -25,6 +25,8 @@ class PopularityRecommender:
         self.decay_rate = decay_rate
         self._ranking: list[int] = []
         self._category_rankings: dict[str, list[int]] = {}
+        self._global_scores: dict[int, float] = {}
+        self._category_scores: dict[str, dict[int, float]] = {}
 
     def fit(
         self,
@@ -38,6 +40,8 @@ class PopularityRecommender:
         if not rows:
             self._ranking = []
             self._category_rankings = {}
+            self._global_scores = {}
+            self._category_scores = {}
             return self
 
         timestamps = [
@@ -93,6 +97,11 @@ class PopularityRecommender:
                         + score
                     )
 
+        self._global_scores = dict(global_scores)
+        self._category_scores = {
+            category: dict(scores)
+            for category, scores in category_scores.items()
+        }
         self._ranking = self._sort_scores(global_scores)
 
         self._category_rankings = {
@@ -110,35 +119,72 @@ class PopularityRecommender:
         history: Iterable[int] | None = None,
     ) -> list[int]:
         """Return top-k popular unseen items, with optional category priority."""
+        scored = self.recommend_with_scores(
+            user_id=user_id,
+            k=k,
+            context=context,
+            history=history,
+            exclude_seen=True,
+            allowed_items=None,
+        )
+        return [item_id for item_id, _ in scored]
+
+    def recommend_with_scores(
+        self,
+        user_id: int,
+        k: int = 10,
+        context: Mapping[str, object] | None = None,
+        history: Iterable[int] | None = None,
+        exclude_seen: bool = True,
+        allowed_items: set[int] | None = None,
+    ) -> list[tuple[int, float]]:
+        """Return top-k popular items paired with their popularity scores."""
 
         del user_id
 
         if k <= 0:
             raise ValueError("k must be greater than 0")
 
-        seen_or_selected = set(history or [])
-        recommendations: list[int] = []
+        selected: set[int] = (
+            {int(item_id) for item_id in history}
+            if exclude_seen and history is not None
+            else set()
+        )
+        recommendations: list[tuple[int, float]] = []
 
         primary_ranking = self._ranking
+        primary_scores = self._global_scores
         if context and context.get("category") is not None:
             category = str(context["category"]).strip()
             if category and category in self._category_rankings:
                 primary_ranking = self._category_rankings[category]
+                primary_scores = self._category_scores.get(
+                    category,
+                    self._global_scores,
+                )
 
-        for item_id in primary_ranking:
-            if item_id not in seen_or_selected:
-                recommendations.append(item_id)
-                seen_or_selected.add(item_id)
+        def _collect(
+            ranking: list[int],
+            scores_map: Mapping[int, float],
+        ) -> bool:
+            for item_id in ranking:
+                if allowed_items is not None and item_id not in allowed_items:
+                    continue
+                if item_id in selected:
+                    continue
+                recommendations.append(
+                    (item_id, float(scores_map.get(item_id, 0.0)))
+                )
+                selected.add(item_id)
                 if len(recommendations) == k:
-                    return recommendations
+                    return True
+            return False
+
+        if _collect(primary_ranking, primary_scores):
+            return recommendations
 
         if primary_ranking is not self._ranking:
-            for item_id in self._ranking:
-                if item_id not in seen_or_selected:
-                    recommendations.append(item_id)
-                    seen_or_selected.add(item_id)
-                    if len(recommendations) == k:
-                        return recommendations
+            _collect(self._ranking, self._global_scores)
 
         return recommendations
 

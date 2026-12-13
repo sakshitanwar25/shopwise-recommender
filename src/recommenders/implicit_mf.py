@@ -291,11 +291,36 @@ class ImplicitMFRecommender:
         use_training_history_when_empty: bool = False,
     ) -> dict[int, list[int]]:
         """Generate Top-K recommendations for multiple users in batches."""
+        scored = self.recommend_batch_with_scores(
+            user_histories=user_histories,
+            k=k,
+            contexts=contexts,
+            use_training_history_when_empty=use_training_history_when_empty,
+            exclude_seen=True,
+            allowed_items=None,
+            include_fallback=True,
+        )
+        return {
+            uid: [iid for iid, _ in items]
+            for uid, items in scored.items()
+        }
+
+    def recommend_batch_with_scores(
+        self,
+        user_histories: Mapping[int, Sequence[object]],
+        k: int = 10,
+        contexts: Mapping[int, Mapping[str, object]] | None = None,
+        use_training_history_when_empty: bool = False,
+        exclude_seen: bool = True,
+        allowed_items: set[int] | None = None,
+        include_fallback: bool = False,
+    ) -> dict[int, list[tuple[int, float]]]:
+        """Generate Top-K ALS recommendations paired with raw preference scores."""
         if k <= 0:
             raise ValueError("k must be greater than 0")
 
         data = self._require_fitted()
-        results: dict[int, list[int]] = {}
+        results: dict[int, list[tuple[int, float]]] = {}
         if not user_histories:
             return results
 
@@ -337,7 +362,16 @@ class ImplicitMFRecommender:
             else:
                 fallback_users.append(uid)
 
-        active_item_indices = np.flatnonzero(self._active_item_mask)
+        active_item_mask = self._active_item_mask.copy()
+        if allowed_items is not None:
+            allowed_mask = np.fromiter(
+                (int(iid) in allowed_items for iid in data.item_ids),
+                dtype=bool,
+                count=data.n_items,
+            )
+            active_item_mask = active_item_mask & allowed_mask
+
+        active_item_indices = np.flatnonzero(active_item_mask)
         if active_item_indices.size > 0 and als_user_ids:
             active_item_factors = self.item_factors[active_item_indices]
             active_item_ids = data.item_ids[active_item_indices]
@@ -357,7 +391,7 @@ class ImplicitMFRecommender:
                     scores = scores_mat[local_row].copy()
                     seen_items = seen_by_user[uid]
 
-                    if seen_items:
+                    if exclude_seen and seen_items:
                         for iid in seen_items:
                             col = data.item_index(iid)
                             if col is not None:
@@ -379,18 +413,24 @@ class ImplicitMFRecommender:
                     top_ids = active_item_ids[top_pos]
                     top_scores = scores[top_pos]
                     order = np.lexsort((top_ids, -top_scores))
-                    recs = [int(iid) for iid in top_ids[order[:take]]]
-                    results[uid] = recs
+                    results[uid] = [
+                        (int(top_ids[pos]), float(top_scores[pos]))
+                        for pos in order[:take]
+                    ]
 
         # Handle users without trained latent factors or incomplete Top-K via fallback.
-        if self.fallback_recommender is not None:
+        if include_fallback and self.fallback_recommender is not None:
             for uid in ordered_users:
                 if len(results[uid]) >= k:
                     continue
                 if uid in fallback_users or len(results[uid]) < k:
                     needed = k - len(results[uid])
-                    existing = set(results[uid])
-                    seen_or_selected = seen_by_user[uid] | existing
+                    existing = {iid for iid, _ in results[uid]}
+                    seen_or_selected = (
+                        (seen_by_user[uid] | existing)
+                        if exclude_seen
+                        else existing
+                    )
                     user_context = contexts.get(uid) if contexts is not None else None
                     fb_recs = self._call_fallback(
                         user_id=uid,
@@ -401,8 +441,10 @@ class ImplicitMFRecommender:
                     )
                     for iid in fb_recs:
                         nid = int(iid)
+                        if allowed_items is not None and nid not in allowed_items:
+                            continue
                         if nid not in seen_or_selected:
-                            results[uid].append(nid)
+                            results[uid].append((nid, 0.0))
                             seen_or_selected.add(nid)
                             if len(results[uid]) == k:
                                 break

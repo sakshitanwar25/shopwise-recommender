@@ -170,6 +170,26 @@ class ItemItemCFRecommender:
         history: Iterable[object] | None = None,
     ) -> list[int]:
         """Generate up to k personalized recommendations for a single user."""
+        results = self.recommend_with_scores(
+            user_id=user_id,
+            k=k,
+            context=context,
+            history=history,
+            exclude_seen=True,
+            allowed_items=None,
+        )
+        return [item_id for item_id, _ in results]
+
+    def recommend_with_scores(
+        self,
+        user_id: int,
+        k: int = 10,
+        context: Mapping[str, object] | None = None,
+        history: Iterable[object] | None = None,
+        exclude_seen: bool = True,
+        allowed_items: set[int] | None = None,
+    ) -> list[tuple[int, float]]:
+        """Generate up to k recommendations paired with CF scores."""
         del context
         if k <= 0:
             raise ValueError("k must be greater than 0")
@@ -200,9 +220,11 @@ class ItemItemCFRecommender:
         if not resolved_history:
             return []
 
-        results = self.recommend_batch(
+        results = self.recommend_batch_with_scores(
             user_histories={normalized_user_id: resolved_history},
             k=k,
+            exclude_seen=exclude_seen,
+            allowed_items=allowed_items,
         )
         return results.get(normalized_user_id, [])
 
@@ -212,11 +234,30 @@ class ItemItemCFRecommender:
         k: int = 10,
     ) -> dict[int, list[int]]:
         """Generate personalized Top-K recommendations for multiple users."""
+        scored = self.recommend_batch_with_scores(
+            user_histories=user_histories,
+            k=k,
+            exclude_seen=True,
+            allowed_items=None,
+        )
+        return {
+            uid: [iid for iid, _ in items]
+            for uid, items in scored.items()
+        }
+
+    def recommend_batch_with_scores(
+        self,
+        user_histories: Mapping[int, Sequence[object]],
+        k: int = 10,
+        exclude_seen: bool = True,
+        allowed_items: set[int] | None = None,
+    ) -> dict[int, list[tuple[int, float]]]:
+        """Generate Top-K recommendations with CF similarity scores."""
         if k <= 0:
             raise ValueError("k must be greater than 0")
 
         data = self._require_fitted()
-        results: dict[int, list[int]] = {}
+        results: dict[int, list[tuple[int, float]]] = {}
         if not user_histories:
             return results
 
@@ -324,13 +365,21 @@ class ItemItemCFRecommender:
                 seen_items = seen_by_user[uid]
 
                 valid_mask = np.isfinite(cand_scores) & (cand_scores > 0.0)
-                if seen_items:
+                if exclude_seen and seen_items:
                     unseen_mask = np.fromiter(
                         (int(iid) not in seen_items for iid in cand_ids),
                         dtype=bool,
                         count=len(cand_ids),
                     )
                     valid_mask = valid_mask & unseen_mask
+
+                if allowed_items is not None:
+                    allowed_mask = np.fromiter(
+                        (int(iid) in allowed_items for iid in cand_ids),
+                        dtype=bool,
+                        count=len(cand_ids),
+                    )
+                    valid_mask = valid_mask & allowed_mask
 
                 if not np.any(valid_mask):
                     continue
@@ -339,8 +388,11 @@ class ItemItemCFRecommender:
                 filtered_scores = cand_scores[valid_mask]
 
                 order = np.lexsort((filtered_ids, -filtered_scores))
-                top_ids = filtered_ids[order[:k]]
-                results[uid] = [int(iid) for iid in top_ids]
+                top_pos = order[:k]
+                results[uid] = [
+                    (int(filtered_ids[pos]), float(filtered_scores[pos]))
+                    for pos in top_pos
+                ]
 
         return results
 

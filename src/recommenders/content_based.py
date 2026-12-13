@@ -205,6 +205,30 @@ class ContentBasedRecommender:
         batch_size: int = DEFAULT_BATCH_SIZE,
     ) -> dict[int, list[int]]:
         """Generate Top-K recommendations for multiple users."""
+        scored = self.recommend_batch_with_scores(
+            user_histories=user_histories,
+            k=k,
+            batch_size=batch_size,
+            exclude_seen=True,
+            allowed_items=None,
+        )
+        return {
+            user_id: [item_id for item_id, _ in items]
+            for user_id, items in scored.items()
+        }
+
+    def recommend_batch_with_scores(
+        self,
+        user_histories: Mapping[
+            int,
+            list[Mapping[str, object]],
+        ],
+        k: int = 10,
+        batch_size: int = DEFAULT_BATCH_SIZE,
+        exclude_seen: bool = True,
+        allowed_items: set[int] | None = None,
+    ) -> dict[int, list[tuple[int, float]]]:
+        """Generate Top-K recommendations with cosine similarity scores."""
 
         if k <= 0:
             raise ValueError(
@@ -214,6 +238,17 @@ class ContentBasedRecommender:
         if batch_size <= 0:
             raise ValueError(
                 "batch_size must be greater than 0"
+            )
+
+        if len(self.item_ids) == 0:
+            return {}
+
+        allowed_mask: np.ndarray | None = None
+        if allowed_items is not None:
+            allowed_mask = np.fromiter(
+                (int(iid) in allowed_items for iid in self.item_ids),
+                dtype=bool,
+                count=len(self.item_ids),
             )
 
         user_ids: list[int] = []
@@ -260,7 +295,7 @@ class ContentBasedRecommender:
 
         results: dict[
             int,
-            list[int],
+            list[tuple[int, float]],
         ] = {}
 
         # Process users in chunks so that we do
@@ -302,46 +337,58 @@ class ContentBasedRecommender:
                     ]
                 )
 
-                if seen_items:
+                needs_copy = (
+                    (exclude_seen and bool(seen_items))
+                    or allowed_mask is not None
+                )
+                if needs_copy:
+                    scores = scores.copy()
+
+                if allowed_mask is not None:
+                    scores[~allowed_mask] = -np.inf
+
+                if exclude_seen and seen_items:
                     seen_indices = [
                         self._item_index[item_id]
                         for item_id in seen_items
                         if item_id in self._item_index
                     ]
+                    if seen_indices:
+                        scores[
+                            seen_indices
+                        ] = -np.inf
 
-                    scores = scores.copy()
-
-                    scores[
-                        seen_indices
-                    ] = -np.inf
-
-                candidate_count = min(
-                    k,
-                    len(self.item_ids),
-                )
-
-                if candidate_count == 0:
+                finite_mask = np.isfinite(scores)
+                n_available = int(np.count_nonzero(finite_mask))
+                if n_available == 0:
                     results[user_id] = []
                     continue
 
-                top_indices = np.argpartition(
-                    -scores,
-                    candidate_count - 1,
-                )[:candidate_count]
+                candidate_count = min(
+                    k,
+                    n_available,
+                )
 
-                top_indices = top_indices[
-                    np.argsort(
-                        -scores[top_indices]
-                    )
-                ]
+                if candidate_count < len(scores):
+                    top_indices = np.argpartition(
+                        -scores,
+                        candidate_count - 1,
+                    )[:candidate_count]
+                else:
+                    top_indices = np.flatnonzero(finite_mask)
+
+                top_ids = self.item_ids[top_indices]
+                top_scores = scores[top_indices]
+                order = np.lexsort((top_ids, -top_scores))
 
                 results[user_id] = [
-                    int(self.item_ids[index])
-                    for index in top_indices
-                    if np.isfinite(
-                        scores[index]
+                    (
+                        int(top_ids[pos]),
+                        float(top_scores[pos]),
                     )
-                ][:k]
+                    for pos in order[:k]
+                    if np.isfinite(top_scores[pos])
+                ]
 
         return results
 
