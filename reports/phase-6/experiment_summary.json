@@ -1,0 +1,8 @@
+{
+  "total_duration_seconds": 236.02,
+  "best_gbdt_trial": "gbdt_d4_lr05_l20",
+  "best_gbdt_val_ndcg10": 0.00829864559479257,
+  "best_neural_trial": "neural_listnet_128_64_lr5e4",
+  "best_neural_val_ndcg10": 0.008946503324218657,
+  "winning_ranker": "neural_ltr"
+}

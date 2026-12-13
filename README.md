@@ -66,12 +66,20 @@ Completed:
 - [x] Four fusion strategies (`rrf`, `minmax_weighted`, `rank_weighted`, `union`), configurable `isolate` / `fail_fast` failure policies, and explicit cold-start popularity fallback
 - [x] Full validation evaluation across `K = 50, 100, 200, 500` (`CandidateRecall@500 = 0.106739`, `89.99%` catalog coverage), source overlap/ablation studies, segment analysis (`91,783` cold-start users), and latency benchmarks (`17.68 ms/user` batched) (`docs/phase-5-candidate-generation.md`)
 
-Upcoming (Phase 6+):
+### Phase 6 — Learning-to-Rank (LTR)
 
-- [ ] Ranking model (Learning-to-Rank over multi-source candidate features)
-- [ ] FastAPI serving
-- [ ] Dockerized inference
-- [ ] Monitoring and deployment
+**Status: Complete**
+
+- [x] Leakage-safe 40-feature extraction pipeline (`src/ranking/feature_extractor.py`, `src/ranking/feature_schema.py`) spanning candidate sources, strictly past user/item statistics, safe catalog metadata, and vectorized user-item affinities
+- [x] Chronological internal train split (`train_base -> train_target`, `316` query groups) and untouched validation (`6,181` groups) & test (`4,920` groups) ranking datasets (`src/ranking/training_data.py`)
+- [x] Unified comparison across `Phase5FusionRanker`, `PopularityBaselineRanker`, `WeightedLinearRanker` (`+23.64%` Test NDCG@10), `LogisticPointwiseRanker`, `HistGBDTRanker` (`+10.84%` Test NDCG@10, `+26.46%` MAP@10), and PyTorch ListNet/Pairwise `NeuralLTRRanker` (`docs/phase-6-learning-to-rank.md`)
+- [x] End-to-end `RankedRecommendationEngine` integrating Phase 5 retrieval + Phase 6 ranking (`65.0 users/sec` batched, `6.14 ms/user` single-user Stage-2 overhead) with cold-start & error fallbacks (`docs/phase-6-ranking-architecture.md`)
+
+Upcoming (Phase 7+):
+
+- [ ] FastAPI serving & model registry loading
+- [ ] Dockerized inference container
+- [ ] Monitoring, logging, and deployment
 
 ---
 
