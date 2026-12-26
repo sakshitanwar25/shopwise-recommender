@@ -89,6 +89,67 @@ class ImplicitMFRecommender:
         self.iteration_durations: list[float] = []
         self.fit_duration_seconds: float = 0.0
 
+        self._trusted_immutable: bool = False
+        self._cached_active_item_indices: np.ndarray | None = None
+        self._cached_active_item_factors: np.ndarray | None = None
+        self._cached_active_item_ids: np.ndarray | None = None
+        self._cached_active_col_lookup: dict[int, int] | None = None
+        self._cached_factors_identity: tuple[int, int] | None = None
+
+    def _invalidate_inference_cache(self) -> None:
+        self._trusted_immutable = False
+        self._cached_active_item_indices = None
+        self._cached_active_item_factors = None
+        self._cached_active_item_ids = None
+        self._cached_active_col_lookup = None
+        self._cached_factors_identity = None
+
+    def _ensure_active_item_cache(
+        self,
+        data: InteractionMatrixData,
+    ) -> tuple[np.ndarray, np.ndarray, np.ndarray, dict[int, int]]:
+        identity = (id(self.item_factors), int(self.item_factors.shape[0]))
+        if (
+            self._cached_active_item_indices is not None
+            and self._cached_active_item_factors is not None
+            and self._cached_active_item_ids is not None
+            and self._cached_active_col_lookup is not None
+            and self._cached_factors_identity == identity
+        ):
+            return (
+                self._cached_active_item_indices,
+                self._cached_active_item_factors,
+                self._cached_active_item_ids,
+                self._cached_active_col_lookup,
+            )
+
+        active_indices = np.flatnonzero(self._active_item_mask)
+        active_factors = np.ascontiguousarray(self.item_factors[active_indices], dtype=np.float32)
+        active_ids = np.ascontiguousarray(data.item_ids[active_indices], dtype=np.int64)
+        col_lookup = {
+            int(col): pos for pos, col in enumerate(active_indices.tolist())
+        }
+        self._cached_active_item_indices = active_indices
+        self._cached_active_item_factors = active_factors
+        self._cached_active_item_ids = active_ids
+        self._cached_active_col_lookup = col_lookup
+        self._cached_factors_identity = identity
+        return active_indices, active_factors, active_ids, col_lookup
+
+    def validate_and_cache_inference_state(self) -> ImplicitMFRecommender:
+        """Validate latent factors once, lock arrays read-only, and prebuild active item lookup."""
+        data = self._require_fitted()
+        if not (
+            np.all(np.isfinite(self.user_factors))
+            and np.all(np.isfinite(self.item_factors))
+        ):
+            raise FloatingPointError("Non-finite latent factors detected.")
+        self._ensure_active_item_cache(data)
+        self.user_factors.setflags(write=False)
+        self.item_factors.setflags(write=False)
+        self._trusted_immutable = True
+        return self
+
     @property
     def is_fitted(self) -> bool:
         return self.interaction_data is not None
@@ -120,6 +181,7 @@ class ImplicitMFRecommender:
     ) -> ImplicitMFRecommender:
         """Fit HKV Implicit ALS on training interactions only."""
         fit_start = time.perf_counter()
+        self._invalidate_inference_cache()
 
         if isinstance(interactions, InteractionMatrixData):
             data = interactions
@@ -324,7 +386,11 @@ class ImplicitMFRecommender:
         if not user_histories:
             return results
 
-        if not (
+        if (
+            not self._trusted_immutable
+            or self.user_factors.flags.writeable
+            or self.item_factors.flags.writeable
+        ) and not (
             np.all(np.isfinite(self.user_factors))
             and np.all(np.isfinite(self.item_factors))
         ):
@@ -362,61 +428,79 @@ class ImplicitMFRecommender:
             else:
                 fallback_users.append(uid)
 
-        active_item_mask = self._active_item_mask.copy()
-        if allowed_items is not None:
-            allowed_mask = np.fromiter(
-                (int(iid) in allowed_items for iid in data.item_ids),
-                dtype=bool,
-                count=data.n_items,
-            )
-            active_item_mask = active_item_mask & allowed_mask
+        if als_user_ids:
+            if allowed_items is None:
+                (
+                    active_item_indices,
+                    active_item_factors,
+                    active_item_ids,
+                    active_col_lookup,
+                ) = self._ensure_active_item_cache(data)
+            else:
+                if len(allowed_items) <= data.n_items // 2:
+                    cand_cols = sorted(
+                        {
+                            col
+                            for iid in allowed_items
+                            if (col := data.item_index(int(iid))) is not None
+                            and self._active_item_mask[col]
+                        }
+                    )
+                    active_item_indices = np.asarray(cand_cols, dtype=np.int64)
+                else:
+                    allowed_mask = np.fromiter(
+                        (int(iid) in allowed_items for iid in data.item_ids),
+                        dtype=bool,
+                        count=data.n_items,
+                    )
+                    active_item_indices = np.flatnonzero(
+                        self._active_item_mask & allowed_mask
+                    )
+                active_item_factors = self.item_factors[active_item_indices]
+                active_item_ids = data.item_ids[active_item_indices]
+                active_col_lookup = {
+                    int(col): pos for pos, col in enumerate(active_item_indices.tolist())
+                }
 
-        active_item_indices = np.flatnonzero(active_item_mask)
-        if active_item_indices.size > 0 and als_user_ids:
-            active_item_factors = self.item_factors[active_item_indices]
-            active_item_ids = data.item_ids[active_item_indices]
-            active_col_lookup = {
-                int(col): pos for pos, col in enumerate(active_item_indices.tolist())
-            }
+            if active_item_indices.size > 0:
+                for start in range(0, len(als_user_ids), self.batch_size):
+                    end = start + self.batch_size
+                    batch_uids = als_user_ids[start:end]
+                    batch_rows = als_user_rows[start:end]
 
-            for start in range(0, len(als_user_ids), self.batch_size):
-                end = start + self.batch_size
-                batch_uids = als_user_ids[start:end]
-                batch_rows = als_user_rows[start:end]
+                    u_vecs = self.user_factors[batch_rows]
+                    scores_mat = u_vecs @ active_item_factors.T
 
-                u_vecs = self.user_factors[batch_rows]
-                scores_mat = u_vecs @ active_item_factors.T
+                    for local_row, uid in enumerate(batch_uids):
+                        scores = scores_mat[local_row].copy()
+                        seen_items = seen_by_user[uid]
 
-                for local_row, uid in enumerate(batch_uids):
-                    scores = scores_mat[local_row].copy()
-                    seen_items = seen_by_user[uid]
+                        if exclude_seen and seen_items:
+                            for iid in seen_items:
+                                col = data.item_index(iid)
+                                if col is not None:
+                                    pos = active_col_lookup.get(col)
+                                    if pos is not None:
+                                        scores[pos] = -np.inf
 
-                    if exclude_seen and seen_items:
-                        for iid in seen_items:
-                            col = data.item_index(iid)
-                            if col is not None:
-                                pos = active_col_lookup.get(col)
-                                if pos is not None:
-                                    scores[pos] = -np.inf
+                        finite_mask = np.isfinite(scores)
+                        n_available = int(np.count_nonzero(finite_mask))
+                        if n_available == 0:
+                            continue
 
-                    finite_mask = np.isfinite(scores)
-                    n_available = int(np.count_nonzero(finite_mask))
-                    if n_available == 0:
-                        continue
+                        take = min(k, n_available)
+                        if take < len(scores):
+                            top_pos = np.argpartition(-scores, take - 1)[:take]
+                        else:
+                            top_pos = np.flatnonzero(finite_mask)
 
-                    take = min(k, n_available)
-                    if take < len(scores):
-                        top_pos = np.argpartition(-scores, take - 1)[:take]
-                    else:
-                        top_pos = np.flatnonzero(finite_mask)
-
-                    top_ids = active_item_ids[top_pos]
-                    top_scores = scores[top_pos]
-                    order = np.lexsort((top_ids, -top_scores))
-                    results[uid] = [
-                        (int(top_ids[pos]), float(top_scores[pos]))
-                        for pos in order[:take]
-                    ]
+                        top_ids = active_item_ids[top_pos]
+                        top_scores = scores[top_pos]
+                        order = np.lexsort((top_ids, -top_scores))
+                        results[uid] = [
+                            (int(top_ids[pos]), float(top_scores[pos]))
+                            for pos in order[:take]
+                        ]
 
         # Handle users without trained latent factors or incomplete Top-K via fallback.
         if include_fallback and self.fallback_recommender is not None:

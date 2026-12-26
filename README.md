@@ -84,10 +84,18 @@ Completed:
 - [x] Request validation, `400`/`404`/`422`/`503`/`504` structured error responses, `X-Request-ID` request logging, and cold-start fallback handling
 - [x] Docker deployment configuration (`Dockerfile`, `.dockerignore`, `docker-compose.yml`, `.env.example`), live smoke verification, API benchmarks (`reports/phase-7/api_performance_benchmark.md`), and automated API tests (`tests/api/`)
 
-Upcoming (Phase 8+):
+### Phase 8 — Low-Latency Serving Optimization & Observability
 
-- [ ] ANN index (`FAISS` / `HNSW`) to accelerate single-user dense content retrieval
-- [ ] API authentication, rate limiting, and Prometheus/OpenTelemetry metrics
+**Status: Complete**
+
+- [x] Reproducible performance baseline & post-optimization profiling (`scripts/profile_recommendation_api.py`, `reports/phase-8/performance_baseline.{md,csv}`, `performance_optimized.{md,csv}`)
+- [x] Modular `src/retrieval/` vector search supporting `ExactVectorIndex` and `FaissANNVectorIndex` (`IndexHNSWFlat` M=32 efConstruction=128 efSearch=128, `Recall@10 = 0.9940`, `P50 = 5.61 ms` standalone vs `31.50 ms` exact, `docs/phase-8-ann-retrieval.md`)
+- [x] Zero-copy Phase 5/6 ANN integration (`ContentBasedRecommender.from_vector_index`) reducing single-user warm `GET /recommendations/{user_id}` uncached P50 from `493.73 ms` to `43.46 ms` (`11.4x` speedup) with `0.9997` Top-10 ranked overlap against exact retrieval (`reports/phase-8/ann_vs_exact_pipeline_comparison.md`)
+- [x] Startup-validated read-only `ImplicitMFRecommender` active-factor caching reducing `source_implicit_als` P50 from `92.36 ms` to `7.84 ms` (`11.8x` speedup) and transient 10-request `tracemalloc` peak from `330.75 MB` to `1.54 MB` (`99.5%` reduction)
+- [x] Bounded-cardinality Prometheus `/metrics`, configurable OpenTelemetry tracing (`src/observability/`), API security hardening (`src/api/security.py`), multi-concurrency load testing (`scripts/load_test_api.py`), and hardened Compose observability profile (`docs/phase-8-observability.md`, `docs/phase-8-security.md`, `docs/phase-8-deployment.md`)
+
+Upcoming (Phase 9+):
+
 - [ ] Cloud/container registry CI/CD deployment and drift monitoring
 
 ---

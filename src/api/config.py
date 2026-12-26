@@ -42,12 +42,42 @@ class ApiSettings(BaseSettings):
     item_item_cf_dir: Path = Path("data/models/item_item_cf")
     implicit_als_dir: Path = Path("data/models/implicit_als")
     ranker_dir: Path = Path("data/models/best_ranker")
+    ann_index_dir: Path = Path("data/models/ann_index")
     use_weighted_linear_ranker: bool = False
+
+    # Phase 8 ANN retrieval & inference caching
+    use_ann_index: bool = True
+    cache_enabled: bool = True
+    cache_max_entries: int = 1024
+    cache_ttl_seconds: float = 300.0
+
+    # Phase 8 Observability (Prometheus & OpenTelemetry)
+    metrics_enabled: bool = True
+    otel_enabled: bool = False
+    otel_exporter_endpoint: str | None = None
+    otel_sample_ratio: float = 1.0
+
+    # Phase 8 Security & Rate Limiting
+    api_auth_enabled: bool = False
+    api_key: str | None = None
+    api_key_header: str = "X-API-Key"
+    rate_limit_enabled: bool = False
+    rate_limit_per_minute: int = 120
+    rate_limit_window_seconds: int = 60
+    max_request_body_bytes: int = 1_048_576
 
     # Lifecycle toggles
     load_models_on_startup: bool = True
 
-    @field_validator("max_k", "max_batch_size", "default_pool_size")
+    @field_validator(
+        "max_k",
+        "max_batch_size",
+        "default_pool_size",
+        "cache_max_entries",
+        "rate_limit_per_minute",
+        "rate_limit_window_seconds",
+        "max_request_body_bytes",
+    )
     @classmethod
     def _positive_int(cls, value: int) -> int:
         if value <= 0:

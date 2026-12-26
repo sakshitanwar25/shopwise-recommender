@@ -10,8 +10,8 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
-# Install uv for deterministic frozen dependency resolution
-COPY --from=ghcr.io/astral-sh/uv:0.6.14 /uv /uvx /bin/
+# Install uv matching the version that produced uv.lock (revision = 3)
+COPY --from=ghcr.io/astral-sh/uv:0.12.10 /uv /uvx /bin/
 
 COPY pyproject.toml uv.lock README.md ./
 RUN uv sync --frozen --no-dev --no-install-project

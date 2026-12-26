@@ -3,6 +3,7 @@ from __future__ import annotations
 import logging
 import time
 from collections.abc import Mapping, Sequence
+from contextlib import nullcontext
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -18,6 +19,7 @@ from src.candidate_generation.candidate_orchestrator import (
 )
 from src.candidate_generation.config import CandidatePoolConfig
 from src.candidate_generation.schemas import CandidateGenerationResult, MergedCandidate
+from src.observability.tracing import get_active_tracing
 from src.ranking.feature_extractor import RankingFeatureExtractor
 from src.ranking.feature_schema import FEATURE_NAMES
 from src.ranking.ranker import BaseRanker, Phase5FusionRanker
@@ -211,19 +213,44 @@ class RankedRecommendationEngine:
         """Execute end-to-end Phase 5 retrieval + Phase 6 LTR for one user."""
         uid = validate_user_id(user_id)
         limit = validate_k(k)
-        pool_result = self.orchestrator.generate_for_user(
-            user_id=uid,
-            history=history,
-            context=context,
-            config_override=pool_config_override,
+        tracing = get_active_tracing()
+        use_trace = tracing is not None and tracing.enabled
+
+        cg_ctx = (
+            tracing.start_span(
+                "recommendation.candidate_generation",
+                attributes={"shopwise.pool_max_candidates": self.orchestrator.config.max_candidates},
+            )
+            if use_trace and tracing is not None
+            else nullcontext()
         )
-        return self.rank_candidate_pool(
-            user_id=uid,
-            pool_result=pool_result,
-            k=limit,
-            history=history,
-            include_diagnostics=include_diagnostics,
+        with cg_ctx:
+            pool_result = self.orchestrator.generate_for_user(
+                user_id=uid,
+                history=history,
+                context=context,
+                config_override=pool_config_override,
+            )
+
+        rank_ctx = (
+            tracing.start_span(
+                "recommendation.ranking",
+                attributes={
+                    "shopwise.candidate_pool_size": len(pool_result.candidates),
+                    "shopwise.k": limit,
+                },
+            )
+            if use_trace and tracing is not None
+            else nullcontext()
         )
+        with rank_ctx:
+            return self.rank_candidate_pool(
+                user_id=uid,
+                pool_result=pool_result,
+                k=limit,
+                history=history,
+                include_diagnostics=include_diagnostics,
+            )
 
     def recommend_batch(
         self,

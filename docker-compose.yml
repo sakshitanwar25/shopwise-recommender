@@ -22,6 +22,18 @@ services:
       SHOPWISE_ITEM_ITEM_CF_DIR: "/app/data/models/item_item_cf"
       SHOPWISE_IMPLICIT_ALS_DIR: "/app/data/models/implicit_als"
       SHOPWISE_RANKER_DIR: "/app/data/models/best_ranker"
+      SHOPWISE_ANN_INDEX_DIR: "/app/data/models/ann_index"
+      SHOPWISE_USE_ANN_INDEX: "true"
+      SHOPWISE_CACHE_ENABLED: "true"
+      SHOPWISE_CACHE_MAX_ENTRIES: "1024"
+      SHOPWISE_CACHE_TTL_SECONDS: "300"
+      SHOPWISE_METRICS_ENABLED: "true"
+      SHOPWISE_OTEL_ENABLED: "false"
+      SHOPWISE_OTEL_EXPORTER_ENDPOINT: ""
+      SHOPWISE_API_AUTH_ENABLED: "false"
+      SHOPWISE_API_KEY: "${SHOPWISE_API_KEY:-}"
+      SHOPWISE_RATE_LIMIT_ENABLED: "true"
+      SHOPWISE_RATE_LIMIT_PER_MINUTE: "120"
       SHOPWISE_LOAD_MODELS_ON_STARTUP: "true"
     volumes:
       - ./data:/app/data:ro
@@ -31,4 +43,18 @@ services:
       timeout: 5s
       retries: 3
       start_period: 60s
+    restart: unless-stopped
+
+  prometheus:
+    image: prom/prometheus:v2.54.1
+    container_name: shopwise-prometheus
+    profiles: ["observability"]
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./deploy/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./deploy/alerts.yml:/etc/prometheus/alerts.yml:ro
+    depends_on:
+      shopwise-api:
+        condition: service_healthy
     restart: unless-stopped

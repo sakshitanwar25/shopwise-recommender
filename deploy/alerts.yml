@@ -1,0 +1,56 @@
+groups:
+  - name: shopwise-api-alerts
+    rules:
+      - alert: ShopWiseModelNotReady
+        expr: shopwise_model_ready < 1
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "ShopWise recommendation model is not ready"
+          description: "shopwise_model_ready has been 0 for more than 2 minutes."
+
+      - alert: ShopWiseANNIndexFallbackActive
+        expr: shopwise_ann_index_ready < 1
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "ShopWise ANN index is not active"
+          description: "shopwise_ann_index_ready has been 0 for more than 5 minutes; serving may fall back to slower exact search."
+
+      - alert: ShopWiseHigh5xxErrorRate
+        expr: |
+          (
+            sum(rate(shopwise_http_requests_total{status_class="5xx"}[5m]))
+            /
+            clamp_min(sum(rate(shopwise_http_requests_total[5m])), 0.001)
+          ) > 0.05
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "High HTTP 5xx error rate on ShopWise API"
+          description: "More than 5% of HTTP requests returned 5xx responses over the last 5 minutes."
+
+      - alert: ShopWiseHighRecommendationLatencyP95
+        expr: |
+          histogram_quantile(
+            0.95,
+            sum(rate(shopwise_http_request_duration_seconds_bucket{route="/recommendations/{user_id}"}[5m])) by (le)
+          ) > 0.5
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High P95 recommendation latency"
+          description: "P95 latency for GET /recommendations/{user_id} exceeded 500 ms over the last 5 minutes."
+
+      - alert: ShopWiseHighMemoryRSS
+        expr: shopwise_process_rss_bytes > 2400000000
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "ShopWise API worker RSS exceeds 2.4 GB"
+          description: "Worker RSS is approaching the 3 GB container memory limit."

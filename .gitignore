@@ -1,5 +1,7 @@
-# Virtual environment
+# Virtual environments
 .venv/
+.venv_cpu/
+.venv_backup/
 
 # Environment variables / secrets
 .env
@@ -11,10 +13,11 @@ __pycache__/
 # Testing
 .pytest_cache/
 
-# Data files
+# Data & model artifacts
 data/raw/
 data/interim/
 data/processed/
+data/models/
 *.parquet
 *.csv
 *.jsonl

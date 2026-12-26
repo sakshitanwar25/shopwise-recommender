@@ -3,9 +3,13 @@ from __future__ import annotations
 from collections.abc import Iterable, Mapping
 from datetime import datetime
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import numpy as np
 import polars as pl
+
+if TYPE_CHECKING:
+    from src.retrieval.base_index import BaseVectorIndex
 
 DEFAULT_EMBEDDINGS_PATH = Path(
     "data/processed/item_embeddings_v2.parquet"
@@ -21,6 +25,7 @@ class ContentBasedRecommender:
         self,
         embeddings_path: Path = DEFAULT_EMBEDDINGS_PATH,
         decay_rate: float = 0.001,
+        vector_index: BaseVectorIndex | None = None,
     ) -> None:
         if decay_rate < 0:
             raise ValueError(
@@ -29,18 +34,39 @@ class ContentBasedRecommender:
 
         self.embeddings_path = embeddings_path
         self.decay_rate = decay_rate
+        self.vector_index: BaseVectorIndex | None = vector_index
 
-        self.item_ids: np.ndarray = np.array(
-            [],
-            dtype=np.int64,
+        if vector_index is not None:
+            self.item_ids = vector_index.store.item_ids
+            self.embeddings = vector_index.store.embeddings
+            self._item_index = vector_index.store._item_to_row
+        else:
+            self.item_ids: np.ndarray = np.array(
+                [],
+                dtype=np.int64,
+            )
+
+            self.embeddings: np.ndarray = np.empty(
+                (0, 0),
+                dtype=np.float32,
+            )
+
+            self._item_index: dict[int, int] = {}
+
+    @classmethod
+    def from_vector_index(
+        cls,
+        vector_index: BaseVectorIndex,
+        *,
+        decay_rate: float = 0.001,
+        embeddings_path: Path = DEFAULT_EMBEDDINGS_PATH,
+    ) -> ContentBasedRecommender:
+        """Create a ContentBasedRecommender backed directly by an ANN or exact BaseVectorIndex."""
+        return cls(
+            embeddings_path=embeddings_path,
+            decay_rate=decay_rate,
+            vector_index=vector_index,
         )
-
-        self.embeddings: np.ndarray = np.empty(
-            (0, 0),
-            dtype=np.float32,
-        )
-
-        self._item_index: dict[int, int] = {}
 
     def fit(self) -> ContentBasedRecommender:
         """Load precomputed item embeddings."""
@@ -62,13 +88,14 @@ class ContentBasedRecommender:
 
         self.item_ids = df["item_id"].to_numpy()
 
-        self.embeddings = (
+        self.embeddings = np.ascontiguousarray(
             df.select(embedding_columns)
             .to_numpy()
             .astype(
                 np.float32,
                 copy=False,
-            )
+            ),
+            dtype=np.float32,
         )
 
         if self.embeddings.shape[0] != len(
@@ -293,10 +320,31 @@ class ContentBasedRecommender:
         if not profiles:
             return {}
 
-        results: dict[
-            int,
-            list[tuple[int, float]],
-        ] = {}
+        if self.vector_index is not None:
+            results: dict[int, list[tuple[int, float]]] = {}
+            for start in range(0, len(user_ids), batch_size):
+                end = start + batch_size
+                batch_user_ids = user_ids[start:end]
+                batch_profiles = np.vstack(profiles[start:end]).astype(
+                    np.float32,
+                    copy=False,
+                )
+                excl_list = (
+                    [seen_items_by_user[uid] for uid in batch_user_ids]
+                    if exclude_seen
+                    else None
+                )
+                hits_batch = self.vector_index.search_batch(
+                    batch_profiles,
+                    k=k,
+                    exclude_items_per_query=excl_list,
+                    allowed_items=allowed_items,
+                )
+                for uid, hits in zip(batch_user_ids, hits_batch, strict=True):
+                    results[uid] = hits
+            return results
+
+        results = {}
 
         # Process users in chunks so that we do
         # not create one huge user × item matrix.

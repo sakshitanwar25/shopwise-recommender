@@ -1,0 +1,27 @@
+# Production override for docker-compose.yml.
+# Usage:
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml --profile observability up -d --build
+#
+# Copy .env.production.example to .env and fill in real values before launching.
+services:
+  shopwise-api:
+    environment:
+      SHOPWISE_LOG_LEVEL: "${SHOPWISE_LOG_LEVEL:-INFO}"
+      SHOPWISE_CORS_ORIGINS: '${SHOPWISE_CORS_ORIGINS:?Set SHOPWISE_CORS_ORIGINS to allowed frontend origins JSON array}'
+      SHOPWISE_API_AUTH_ENABLED: "true"
+      SHOPWISE_API_KEY: "${SHOPWISE_API_KEY:?Set SHOPWISE_API_KEY to a strong secret}"
+      SHOPWISE_RATE_LIMIT_ENABLED: "true"
+      SHOPWISE_RATE_LIMIT_PER_MINUTE: "${SHOPWISE_RATE_LIMIT_PER_MINUTE:-120}"
+      SHOPWISE_OTEL_ENABLED: "${SHOPWISE_OTEL_ENABLED:-false}"
+      SHOPWISE_OTEL_EXPORTER_ENDPOINT: "${SHOPWISE_OTEL_EXPORTER_ENDPOINT:-}"
+      SHOPWISE_METRICS_ENABLED: "true"
+    mem_limit: 3g
+    cpus: "2.0"
+
+  prometheus:
+    # Bind Prometheus locally behind your reverse proxy / VPC rather than exposing publicly
+    ports:
+      - "127.0.0.1:9090:9090"
+    volumes:
+      - ./deploy/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./deploy/alerts.yml:/etc/prometheus/alerts.yml:ro

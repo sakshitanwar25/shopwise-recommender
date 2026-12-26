@@ -27,6 +27,7 @@ if TYPE_CHECKING:
     from src.recommenders.implicit_mf import ImplicitMFRecommender
     from src.recommenders.item_item_cf import ItemItemCFRecommender
     from src.recommenders.popularity import PopularityRecommender
+    from src.retrieval.base_index import BaseVectorIndex
 
 DEFAULT_DECAY_RATE = 0.001
 
@@ -215,6 +216,7 @@ class ModelService:
         self.settings = settings
         self.catalog: ProductCatalog | None = None
         self.history_store: CompactHistoryStore | None = None
+        self.vector_index: BaseVectorIndex | None = None
         self.content_recommender: ContentBasedRecommender | None = None
         self.item_item_cf_recommender: ItemItemCFRecommender | None = None
         self.implicit_als_recommender: ImplicitMFRecommender | None = None
@@ -228,6 +230,8 @@ class ModelService:
         self.ranking_model_ready: bool = False
         self.feature_extractor_ready: bool = False
         self.product_catalog_ready: bool = False
+        self.ann_index_ready: bool = False
+        self.model_generation: int = 0
         self.missing_artifacts: list[str] = []
         self.initialization_error: str | None = None
         self.load_duration_seconds: float = 0.0
@@ -245,6 +249,7 @@ class ModelService:
     def _reset_state(self) -> None:
         self.catalog = None
         self.history_store = None
+        self.vector_index = None
         self.content_recommender = None
         self.item_item_cf_recommender = None
         self.implicit_als_recommender = None
@@ -257,21 +262,30 @@ class ModelService:
         self.ranking_model_ready = False
         self.feature_extractor_ready = False
         self.product_catalog_ready = False
+        self.ann_index_ready = False
+        self.model_generation += 1
         self.missing_artifacts = []
         self.initialization_error = None
 
     def _validate_required_paths(self) -> list[str]:
         missing: list[str] = []
+        ann_ready_on_disk = (
+            self.settings.use_ann_index
+            and (self.settings.ann_index_dir / "index_config.json").exists()
+            and (self.settings.ann_index_dir / "faiss.index").exists()
+            and (self.settings.ann_index_dir / "store_meta.json").exists()
+        )
         checks: list[tuple[str, Path]] = [
             ("train_interactions", self.settings.train_path),
             ("product_catalog", self.settings.items_path),
-            ("item_embeddings", self.settings.embeddings_path),
             ("item_item_cf", self.settings.item_item_cf_dir / "config.json"),
             ("item_item_cf", self.settings.item_item_cf_dir / "similarity_matrix.npz"),
             ("implicit_als", self.settings.implicit_als_dir / "config.json"),
             ("implicit_als", self.settings.implicit_als_dir / "user_factors.npy"),
             ("implicit_als", self.settings.implicit_als_dir / "item_factors.npy"),
         ]
+        if not ann_ready_on_disk:
+            checks.append(("item_embeddings", self.settings.embeddings_path))
         if not self.settings.use_weighted_linear_ranker:
             checks.append(("ranking_model", self.settings.ranker_dir / "model.pkl"))
         for logical_name, path in checks:
@@ -317,6 +331,7 @@ class ModelService:
             from src.recommenders.implicit_mf import ImplicitMFRecommender
             from src.recommenders.item_item_cf import ItemItemCFRecommender
             from src.recommenders.popularity import PopularityRecommender
+            from src.retrieval import load_vector_index
 
             logger.info("Loading product catalog metadata...")
             self.catalog = ProductCatalog.from_parquet(self.settings.items_path)
@@ -344,10 +359,42 @@ class ModelService:
             )
             del train_rows
 
-            logger.info("Loading ContentBased embeddings...")
-            cb_rec = ContentBasedRecommender(
-                embeddings_path=self.settings.embeddings_path
-            ).fit()
+            ann_cfg_path = self.settings.ann_index_dir / "index_config.json"
+            cb_rec: ContentBasedRecommender | None = None
+            if self.settings.use_ann_index and ann_cfg_path.exists():
+                logger.info("Loading persisted ANN vector index from %s...", self.settings.ann_index_dir)
+                try:
+                    loaded_index = load_vector_index(self.settings.ann_index_dir)
+                    if loaded_index.dim <= 0 or loaded_index.n_items <= 0:
+                        raise ValueError("Loaded ANN vector index is empty or has invalid dimensions")
+                    if self.settings.embeddings_path.exists():
+                        emb_schema = pl.read_parquet_schema(self.settings.embeddings_path)
+                        emb_cols = [c for c in emb_schema if c.startswith("embedding_")]
+                        if emb_cols and loaded_index.dim != len(emb_cols):
+                            raise ValueError(
+                                f"ANN index dim={loaded_index.dim} mismatches embeddings dim={len(emb_cols)}"
+                            )
+                    self.vector_index = loaded_index
+                    self.ann_index_ready = True
+                    cb_rec = ContentBasedRecommender.from_vector_index(
+                        self.vector_index,
+                        embeddings_path=self.settings.embeddings_path,
+                    )
+                except (ValueError, FileNotFoundError, OSError, RuntimeError) as exc:
+                    if not self.settings.embeddings_path.exists():
+                        raise
+                    logger.warning(
+                        "ANN index incompatible or invalid (%s); falling back to exact embeddings",
+                        exc,
+                    )
+                    self.vector_index = None
+                    self.ann_index_ready = False
+
+            if cb_rec is None:
+                logger.info("Loading exact ContentBased embeddings (ANN index disabled or absent)...")
+                cb_rec = ContentBasedRecommender(
+                    embeddings_path=self.settings.embeddings_path
+                ).fit()
             self.content_recommender = cb_rec
 
             logger.info("Loading ItemItemCF and ImplicitALS artifacts...")
@@ -356,7 +403,7 @@ class ModelService:
             als_rec = ImplicitMFRecommender.load(
                 self.settings.implicit_als_dir,
                 fallback_recommender=None,
-            )
+            ).validate_and_cache_inference_state()
             self.implicit_als_recommender = als_rec
 
             pop_gen = PopularityCandidateGenerator(
@@ -489,6 +536,8 @@ class ModelService:
         ][:k]
 
     def _content_similar_with_scores(self, product_id: int, k: int) -> list[tuple[int, float]]:
+        if self.vector_index is not None:
+            return self.vector_index.similar_items(product_id, k=k)
         cb = self.content_recommender
         if cb is None or cb.embeddings.shape[0] == 0:
             return []

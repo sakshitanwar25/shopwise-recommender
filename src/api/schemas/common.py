@@ -12,13 +12,14 @@ class HealthResponse(BaseModel):
 
 
 class ReadinessResponse(BaseModel):
-    """Detailed readiness check across Phase 5-6 model components."""
+    """Detailed readiness check across Phase 5-8 model components."""
 
     status: str = Field(examples=["ready", "unavailable"])
     candidate_generator: str = Field(examples=["ready", "unavailable"])
     ranking_model: str = Field(examples=["ready", "unavailable"])
     feature_extractor: str = Field(examples=["ready", "unavailable"])
     product_catalog: str = Field(examples=["ready", "unavailable"])
+    ann_index: str = Field(default="unavailable", examples=["ready", "exact_fallback", "unavailable"])
     missing_artifacts: list[str] = Field(default_factory=list)
     detail: str | None = None
 

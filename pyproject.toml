@@ -1,3 +1,4 @@
+
 [project]
 name = "shopwise-recommender"
 version = "0.1.0"
@@ -5,32 +6,54 @@ description = "Production-oriented personalized recommendation engine"
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
-    "datasets>=5.0.1",
-    "duckdb>=1.5.5",
+    "faiss-cpu>=1.16.1",
     "fastapi>=0.168.0",
-    "jupyter>=1.1.1",
-    "matplotlib>=3.11.1",
+    "numpy>=2.0.0",
+    "opentelemetry-exporter-otlp-proto-http>=1.46.1",
+    "opentelemetry-sdk>=1.46.1",
     "pandas>=3.0.5",
-    "polars>=1.44.1",
-    "psycopg[binary]>=3.3.5",
+    "prometheus-client>=0.26.0",
+    "psutil>=7.2.2",
     "pyarrow>=25.0.1",
     "pydantic>=2.13.5",
     "pydantic-settings>=2.15.0",
     "python-dotenv>=1.2.3",
     "pyyaml>=6.0.3",
-    "seaborn>=0.13.2",
-    "sentence-transformers>=6.0.1",
-    "sqlalchemy>=2.0.52",
+    "scikit-learn>=1.9.1",
+    "torch>=2.14.0",
     "uvicorn>=0.56.0",
+    "polars>=1.44.1",
 ]
 
 [dependency-groups]
 dev = [
+    "httpx>=0.28.1",
     "pytest>=9.1.1",
     "ruff>=0.16.6",
 ]
+data = [
+    "datasets>=5.0.1",
+    "duckdb>=1.5.5",
+    "jupyter>=1.1.1",
+    "matplotlib>=3.11.1",
+    "psycopg[binary]>=3.3.5",
+    "seaborn>=0.13.2",
+    "sqlalchemy>=2.0.52",
+]
+ml = [
+    "sentence-transformers>=6.0.1",
+]
+
 [tool.uv]
 package = true
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[tool.uv.sources]
+torch = { index = "pytorch-cpu" }
 
 [build-system]
 requires = ["hatchling"]
