@@ -1,6 +1,7 @@
 from pathlib import Path
 
 import polars as pl
+import pytest
 
 BASE_DIR = Path(__file__).resolve().parents[1]
 PROCESSED_DIR = BASE_DIR / "data" / "processed"
@@ -8,6 +9,13 @@ PROCESSED_DIR = BASE_DIR / "data" / "processed"
 TRAIN_FILE = PROCESSED_DIR / "train_interactions.parquet"
 VALIDATION_FILE = PROCESSED_DIR / "validation_interactions.parquet"
 TEST_FILE = PROCESSED_DIR / "test_interactions.parquet"
+
+pytestmark = pytest.mark.skipif(
+    not TRAIN_FILE.exists()
+    or not VALIDATION_FILE.exists()
+    or not TEST_FILE.exists(),
+    reason="Processed split parquet artifacts not available in environment",
+)
 
 
 def load_splits() -> tuple[
