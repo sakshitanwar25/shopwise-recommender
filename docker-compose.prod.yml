@@ -20,7 +20,7 @@ services:
 
   prometheus:
     # Bind Prometheus locally behind your reverse proxy / VPC rather than exposing publicly
-    ports:
+    ports: !override
       - "127.0.0.1:9090:9090"
     volumes:
       - ./deploy/prometheus.yml:/etc/prometheus/prometheus.yml:ro
