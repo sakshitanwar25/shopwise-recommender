@@ -11,7 +11,7 @@ import {
 import { useCategories, useTrendingProducts } from "../hooks/useShopwiseQueries";
 import { ProductCard } from "../components/products/ProductCard";
 import { ErrorState, ProductGridSkeleton } from "../components/common/States";
-import { getCategoryVisual } from "../components/common/CategoryVisual";
+import { getCategoryVisual } from "../components/common/categoryMeta";
 import { formatCount } from "../utils/format";
 
 const PIPELINE_STEPS = [
