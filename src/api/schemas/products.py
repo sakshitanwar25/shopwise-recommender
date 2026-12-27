@@ -16,6 +16,7 @@ class ProductDetailResponse(BaseModel):
     price: float | None = Field(default=None, examples=[19.99])
     average_rating: float | None = Field(default=None, examples=[4.5])
     rating_number: int | None = Field(default=None, examples=[120])
+    image_url: str | None = Field(default=None)
     product_description: str | None = Field(default=None)
     product_features: str | None = Field(default=None)
     product_details: str | None = Field(default=None)
@@ -31,6 +32,7 @@ class CatalogProductItem(BaseModel):
     price: float | None = Field(default=None, examples=[19.99])
     average_rating: float | None = Field(default=None, examples=[4.5])
     rating_number: int | None = Field(default=None, examples=[120])
+    image_url: str | None = Field(default=None)
 
 
 class ProductListResponse(BaseModel):
@@ -86,6 +88,7 @@ class SimilarProductItem(BaseModel):
     price: float | None = Field(default=None, examples=[19.99])
     average_rating: float | None = Field(default=None, examples=[4.5])
     rating_number: int | None = Field(default=None, examples=[120])
+    image_url: str | None = Field(default=None)
 
 
 class SimilarProductsResponse(BaseModel):

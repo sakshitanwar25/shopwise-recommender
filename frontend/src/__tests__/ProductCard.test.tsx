@@ -8,7 +8,7 @@ describe("ProductCard", () => {
     render(
       <MemoryRouter>
         <ProductCard
-          productId={2001}
+          productId="2001"
           title="Hydrating Vitamin C Serum"
           category="Skin Care"
           price={24.5}
@@ -31,7 +31,7 @@ describe("ProductCard", () => {
     render(
       <MemoryRouter>
         <ProductCard
-          productId={2002}
+          productId="2002"
           title="Argan Hair Oil"
           category="Hair Care & Styling"
           price={null}

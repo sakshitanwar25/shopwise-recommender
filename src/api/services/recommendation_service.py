@@ -181,6 +181,7 @@ class RecommendationService:
                     price=row.get("price") if row else None,
                     average_rating=row.get("average_rating") if row else None,
                     rating_number=row.get("rating_number") if row else None,
+                    image_url=row.get("image_url") if row else None,
                 )
             )
         return items
@@ -505,6 +506,7 @@ class RecommendationService:
                     price=row.get("price") if row else None,
                     average_rating=row.get("average_rating") if row else None,
                     rating_number=row.get("rating_number") if row else None,
+                    image_url=row.get("image_url") if row else None,
                 )
             )
         resp = SimilarProductsResponse(
@@ -549,6 +551,7 @@ class RecommendationService:
                 price=r.get("price"),
                 average_rating=r.get("average_rating"),
                 rating_number=r.get("rating_number"),
+                image_url=r.get("image_url"),
             )
             for r in rows
         ]
@@ -614,6 +617,7 @@ class RecommendationService:
                     price=row.get("price"),
                     average_rating=row.get("average_rating"),
                     rating_number=row.get("rating_number"),
+                    image_url=row.get("image_url"),
                     rank=idx,
                     popularity_score=round(float(scores_map.get(iid, 0.0)), 4),
                 )
@@ -657,6 +661,7 @@ class RecommendationService:
                     rating=float(entry["rating"]) if entry.get("rating") is not None else None,
                     average_rating=row.get("average_rating") if row else None,
                     rating_number=row.get("rating_number") if row else None,
+                    image_url=row.get("image_url") if row else None,
                     event_ts=ts.isoformat() if hasattr(ts, "isoformat") else str(ts),
                 )
             )

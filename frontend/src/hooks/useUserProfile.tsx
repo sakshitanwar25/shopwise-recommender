@@ -12,34 +12,36 @@ const STORAGE_KEY = "shopwise_active_demo_user_id";
 const RECENTLY_VIEWED_KEY = "shopwise_recently_viewed_ids";
 
 export interface UserProfileContextValue {
-  userId: number | null;
-  setUserId: (id: number) => void;
+  userId: string | null;
+  setUserId: (id: string) => void;
   clearUserId: () => void;
-  recentlyViewedIds: number[];
-  recordViewedProduct: (productId: number) => void;
+  recentlyViewedIds: string[];
+  recordViewedProduct: (productId: string) => void;
 }
 
 const UserProfileContext = createContext<UserProfileContextValue | null>(null);
 
-function readStoredUserId(): number | null {
+function readStoredUserId(): string | null {
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw || !/^\d+$/.test(raw)) return null;
-    const num = Number(raw);
-    return Number.isSafeInteger(num) && num > 0 ? num : null;
+    if (!raw || !/^[1-9]\d*$/.test(raw)) return null;
+    // Discard stale IEEE-754 rounded 19-digit IDs cached prior to string-ID fix
+    if (raw.length >= 16 && raw.endsWith("000")) return null;
+    return raw;
   } catch {
     return null;
   }
 }
 
-function readRecentlyViewed(): number[] {
+function readRecentlyViewed(): string[] {
   try {
     const raw = window.localStorage.getItem(RECENTLY_VIEWED_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
     return parsed
-      .filter((v): v is number => typeof v === "number" && Number.isSafeInteger(v) && v > 0)
+      .map((v) => (typeof v === "string" || typeof v === "number" ? String(v) : ""))
+      .filter((v) => /^[1-9]\d*$/.test(v))
       .slice(0, 8);
   } catch {
     return [];
@@ -47,8 +49,8 @@ function readRecentlyViewed(): number[] {
 }
 
 export function UserProfileProvider({ children }: { children: ReactNode }) {
-  const [userId, setUserIdState] = useState<number | null>(() => readStoredUserId());
-  const [recentlyViewedIds, setRecentlyViewedIds] = useState<number[]>(() =>
+  const [userId, setUserIdState] = useState<string | null>(() => readStoredUserId());
+  const [recentlyViewedIds, setRecentlyViewedIds] = useState<string[]>(() =>
     readRecentlyViewed(),
   );
 
@@ -63,7 +65,7 @@ export function UserProfileProvider({ children }: { children: ReactNode }) {
           const id = res.users[0].user_id;
           setUserIdState(id);
           try {
-            window.localStorage.setItem(STORAGE_KEY, String(id));
+            window.localStorage.setItem(STORAGE_KEY, id);
           } catch {
             // ignore storage errors
           }
@@ -77,10 +79,10 @@ export function UserProfileProvider({ children }: { children: ReactNode }) {
     };
   }, [userId]);
 
-  const setUserId = useCallback((id: number) => {
+  const setUserId = useCallback((id: string) => {
     setUserIdState(id);
     try {
-      window.localStorage.setItem(STORAGE_KEY, String(id));
+      window.localStorage.setItem(STORAGE_KEY, id);
     } catch {
       // ignore storage errors
     }
@@ -95,7 +97,7 @@ export function UserProfileProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  const recordViewedProduct = useCallback((productId: number) => {
+  const recordViewedProduct = useCallback((productId: string) => {
     setRecentlyViewedIds((prev) => {
       const next = [productId, ...prev.filter((id) => id !== productId)].slice(0, 8);
       try {

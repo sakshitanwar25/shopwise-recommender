@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import gzip
+import json
 import logging
 import math
 import time
@@ -135,6 +137,55 @@ class CompactHistoryStore:
         return picked, total_users
 
 
+def _pick_best_image_url(images: object) -> str | None:
+    """Pick a safe HTTPS product image URL from Amazon metadata image entries."""
+    if not isinstance(images, list) or not images:
+        return None
+    main_candidates = [
+        img for img in images if isinstance(img, dict) and img.get("variant") == "MAIN"
+    ]
+    ordered = main_candidates + [
+        img for img in images if isinstance(img, dict) and img.get("variant") != "MAIN"
+    ]
+    for img in ordered:
+        for field in ("large", "hi_res", "thumb"):
+            raw = img.get(field)
+            if isinstance(raw, str) and raw.startswith("https://"):
+                return raw
+    return None
+
+
+def _load_image_urls(
+    raw_metadata_path: Path | None,
+    valid_source_ids: set[str],
+) -> dict[str, str]:
+    """Build a lightweight source_item_id -> image_url lookup from raw metadata."""
+    if raw_metadata_path is None or not raw_metadata_path.exists() or not valid_source_ids:
+        return {}
+    image_map: dict[str, str] = {}
+    opener = gzip.open if raw_metadata_path.suffix == ".gz" else open
+    try:
+        with opener(raw_metadata_path, "rt", encoding="utf-8") as fh:
+            for line in fh:
+                if not line.strip():
+                    continue
+                record = json.loads(line)
+                asin = record.get("parent_asin")
+                if not isinstance(asin, str) or asin not in valid_source_ids or asin in image_map:
+                    continue
+                url = _pick_best_image_url(record.get("images"))
+                if url is not None:
+                    image_map[asin] = url
+        logger.info(
+            "Loaded %d real product image URLs from %s",
+            len(image_map),
+            raw_metadata_path,
+        )
+    except (OSError, json.JSONDecodeError, UnicodeDecodeError) as exc:
+        logger.warning("Could not load product image URLs from %s: %s", raw_metadata_path, exc)
+    return image_map
+
+
 class ProductCatalog:
     """In-memory catalog lookup loaded once from enriched_items.parquet."""
 
@@ -154,7 +205,12 @@ class ProductCatalog:
         self.static_meta = static_meta
 
     @classmethod
-    def from_parquet(cls, path: Path) -> ProductCatalog:
+    def from_parquet(
+        cls,
+        path: Path,
+        *,
+        raw_metadata_path: Path | None = None,
+    ) -> ProductCatalog:
         import polars as pl
 
         from src.ranking.feature_extractor import ItemStaticMeta
@@ -174,13 +230,21 @@ class ProductCatalog:
                 "inferred_category",
             ]
         )
+        raw_rows = df.to_dicts()
+        valid_asins = {
+            str(r["source_item_id"])
+            for r in raw_rows
+            if isinstance(r.get("source_item_id"), str) and r.get("source_item_id")
+        }
+        image_urls = _load_image_urls(raw_metadata_path, valid_asins)
+
         item_rows: dict[int, dict[str, Any]] = {}
         categories: dict[int, str] = {}
         titles: dict[int, str] = {}
         category_items: dict[str, set[int]] = {}
         static_meta: dict[int, ItemStaticMeta] = {}
 
-        for row in df.to_dicts():
+        for row in raw_rows:
             iid = int(row["item_id"])
             cat = str(row.get("inferred_category") or "Other").strip() or "Other"
             title = str(row.get("product_title") or "").strip()
@@ -212,15 +276,17 @@ class ProductCatalog:
 
             avg_r = row.get("average_rating")
             rat_num = row.get("rating_number")
+            src_id = row.get("source_item_id")
             item_rows[iid] = {
                 "product_id": iid,
-                "source_item_id": row.get("source_item_id"),
+                "source_item_id": src_id,
                 "product_title": title or f"Product {iid}",
                 "inferred_category": cat,
                 "main_category": row.get("main_category"),
                 "price": price_val,
                 "average_rating": float(avg_r) if avg_r is not None else None,
                 "rating_number": int(rat_num) if rat_num is not None else None,
+                "image_url": image_urls.get(str(src_id)) if src_id else None,
                 "product_description": desc or None,
                 "product_features": feats or None,
                 "product_details": details or None,
@@ -447,7 +513,10 @@ class ModelService:
             from src.retrieval import load_vector_index
 
             logger.info("Loading product catalog metadata...")
-            self.catalog = ProductCatalog.from_parquet(self.settings.items_path)
+            self.catalog = ProductCatalog.from_parquet(
+                self.settings.items_path,
+                raw_metadata_path=self.settings.raw_metadata_path,
+            )
             self.product_catalog_ready = True
 
             logger.info("Loading training interactions for popularity, stats, and history lookup...")

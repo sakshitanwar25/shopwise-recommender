@@ -96,6 +96,7 @@ class RecommendedProduct(BaseModel):
     price: float | None = Field(default=None, examples=[19.99])
     average_rating: float | None = Field(default=None, examples=[4.5])
     rating_number: int | None = Field(default=None, examples=[120])
+    image_url: str | None = Field(default=None)
 
 
 class RecommendationResponse(BaseModel):
@@ -182,6 +183,7 @@ class UserHistoryItem(BaseModel):
     rating: float | None = None
     average_rating: float | None = None
     rating_number: int | None = None
+    image_url: str | None = None
     event_ts: str
 
 

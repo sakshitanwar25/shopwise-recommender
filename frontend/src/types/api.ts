@@ -22,13 +22,14 @@ export interface ErrorResponseBody {
 }
 
 export interface CatalogProductItem {
-  product_id: number;
+  product_id: string;
   source_item_id: string | null;
   product_title: string;
   inferred_category: string;
   price: number | null;
   average_rating: number | null;
   rating_number: number | null;
+  image_url?: string | null;
 }
 
 export interface ProductListResponse {
@@ -77,7 +78,7 @@ export interface ProductDetailResponse extends CatalogProductItem {
 }
 
 export interface SimilarProductItem {
-  product_id: number;
+  product_id: string;
   rank: number;
   score: number | null;
   source: "item_item_cf" | "content_based";
@@ -86,10 +87,11 @@ export interface SimilarProductItem {
   price: number | null;
   average_rating: number | null;
   rating_number: number | null;
+  image_url?: string | null;
 }
 
 export interface SimilarProductsResponse {
-  product_id: number;
+  product_id: string;
   method_used: string;
   similar_products: SimilarProductItem[];
   count: number;
@@ -98,7 +100,7 @@ export interface SimilarProductsResponse {
 export type SimilarityMethod = "auto" | "content" | "collaborative";
 
 export interface RecommendedProduct {
-  product_id: number;
+  product_id: string;
   rank: number;
   score: number | null;
   sources: string[];
@@ -107,10 +109,11 @@ export interface RecommendedProduct {
   price: number | null;
   average_rating: number | null;
   rating_number: number | null;
+  image_url?: string | null;
 }
 
 export interface RecommendationResponse {
-  user_id: number;
+  user_id: string;
   recommendations: RecommendedProduct[];
   count: number;
   used_fallback: boolean;
@@ -119,7 +122,7 @@ export interface RecommendationResponse {
 }
 
 export interface SampleUserItem {
-  user_id: number;
+  user_id: string;
   interaction_count: number;
   segment: "power" | "active" | "light" | "cold_start" | string;
 }
@@ -127,22 +130,23 @@ export interface SampleUserItem {
 export interface SampleUsersResponse {
   users: SampleUserItem[];
   total_training_users: number;
-  cold_start_example_user_id: number;
+  cold_start_example_user_id: string;
 }
 
 export interface UserHistoryItem {
-  product_id: number;
+  product_id: string;
   product_title: string | null;
   inferred_category: string | null;
   price: number | null;
   rating: number | null;
   average_rating: number | null;
   rating_number: number | null;
+  image_url?: string | null;
   event_ts: string;
 }
 
 export interface UserHistoryResponse {
-  user_id: number;
+  user_id: string;
   items: UserHistoryItem[];
   total_interactions: number;
 }

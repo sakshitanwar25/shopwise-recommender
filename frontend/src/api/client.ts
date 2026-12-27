@@ -42,6 +42,18 @@ export class ApiError extends Error {
   }
 }
 
+const INT64_ID_PATTERN =
+  /"(product_id|user_id|cold_start_example_user_id)"\s*:\s*(\d+)(?=\s*[,}\]])/g;
+
+/**
+ * Quote 64-bit integer ID fields before JSON.parse so JavaScript's IEEE-754
+ * Number (max 2^53 - 1) never rounds the trailing digits of 19-digit IDs.
+ */
+export function parsePreservingInt64Ids(rawJson: string): unknown {
+  const safeJson = rawJson.replace(INT64_ID_PATTERN, '"$1":"$2"');
+  return JSON.parse(safeJson);
+}
+
 export async function apiRequest<T>(
   path: string,
   init: RequestInit = {},
@@ -78,7 +90,7 @@ export async function apiRequest<T>(
       );
     }
 
-    return (await response.json()) as T;
+    return parsePreservingInt64Ids(await response.text()) as T;
   } catch (error) {
     if (error instanceof ApiError) {
       throw error;

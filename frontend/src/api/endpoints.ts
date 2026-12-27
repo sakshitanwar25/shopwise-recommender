@@ -54,11 +54,11 @@ export const shopwiseApi = {
       })}`,
     ),
 
-  getProductDetail: (productId: number) =>
+  getProductDetail: (productId: string) =>
     apiRequest<ProductDetailResponse>(`/products/${encodeURIComponent(productId)}`),
 
   getSimilarProducts: (params: {
-    productId: number;
+    productId: string;
     k?: number;
     method?: SimilarityMethod;
   }) =>
@@ -70,7 +70,7 @@ export const shopwiseApi = {
     ),
 
   getRecommendations: (params: {
-    userId: number;
+    userId: string;
     k?: number;
     excludeSeen?: boolean;
     category?: string | null;
@@ -88,7 +88,7 @@ export const shopwiseApi = {
   getSampleUsers: (limit = 8) =>
     apiRequest<SampleUsersResponse>(`/users/sample${buildQuery({ limit })}`),
 
-  getUserHistory: (userId: number, limit = 20) =>
+  getUserHistory: (userId: string, limit = 20) =>
     apiRequest<UserHistoryResponse>(
       `/users/${encodeURIComponent(userId)}/history${buildQuery({ limit })}`,
     ),

@@ -1,12 +1,13 @@
 import { Link } from "react-router-dom";
 import { Star } from "lucide-react";
-import { CategoryVisual } from "../common/CategoryVisual";
+import { ProductImage } from "../common/ProductImage";
 import { formatCount, formatPrice, formatRating } from "../../utils/format";
 
 export interface ProductCardProps {
-  productId: number;
+  productId: string;
   title: string | null;
   category: string | null;
+  imageUrl?: string | null;
   price?: number | null;
   averageRating?: number | null;
   ratingNumber?: number | null;
@@ -18,19 +19,26 @@ export function ProductCard({
   productId,
   title,
   category,
+  imageUrl,
   price,
   averageRating,
   ratingNumber,
   badgeText,
   scoreLabel,
 }: ProductCardProps) {
+  const displayTitle = title || `Product ${productId}`;
   return (
     <Link
       to={`/products/${productId}`}
       className="group flex flex-col rounded-2xl border border-stone-200 bg-white p-4 transition hover:-translate-y-0.5 hover:border-teal-300 hover:shadow-sm"
     >
       <div className="relative">
-        <CategoryVisual category={category} size="md" />
+        <ProductImage
+          imageUrl={imageUrl}
+          alt={displayTitle}
+          category={category}
+          size="md"
+        />
         {badgeText && (
           <span className="absolute left-2.5 top-2.5 rounded-full bg-white/95 px-2.5 py-0.5 text-[11px] font-semibold text-stone-800 shadow-sm">
             {badgeText}
@@ -48,7 +56,7 @@ export function ProductCard({
           {category ?? "All Beauty"}
         </p>
         <h3 className="mt-1 line-clamp-2 text-sm font-semibold leading-snug text-stone-900 group-hover:text-teal-800">
-          {title || `Product ${productId}`}
+          {displayTitle}
         </h3>
 
         <div className="mt-auto flex items-center justify-between gap-2 pt-3.5 text-sm">

@@ -76,14 +76,10 @@ export function buildExplanation(
   return `Retrieved because it is ${reasons.join(" and ")}.`;
 }
 
-export function parsePositiveUserId(raw: string): number | null {
+export function parsePositiveUserId(raw: string): string | null {
   const trimmed = raw.trim();
-  if (!/^\d+$/.test(trimmed)) {
+  if (!/^[1-9]\d*$/.test(trimmed)) {
     return null;
   }
-  const parsed = Number(trimmed);
-  if (!Number.isSafeInteger(parsed) || parsed <= 0) {
-    return null;
-  }
-  return parsed;
+  return trimmed;
 }

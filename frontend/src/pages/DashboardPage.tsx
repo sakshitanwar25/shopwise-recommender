@@ -149,6 +149,7 @@ export function DashboardPage() {
                 productId={item.product_id}
                 title={item.product_title}
                 category={item.inferred_category}
+                imageUrl={item.image_url}
                 price={item.price}
                 averageRating={item.average_rating}
                 ratingNumber={item.rating_number}

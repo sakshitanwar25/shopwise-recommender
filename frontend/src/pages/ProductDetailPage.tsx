@@ -4,7 +4,7 @@ import { ArrowLeft, Star } from "lucide-react";
 import { useProductDetail, useSimilarProducts } from "../hooks/useShopwiseQueries";
 import { useUserProfile } from "../hooks/useUserProfile";
 import type { SimilarityMethod } from "../types/api";
-import { CategoryVisual } from "../components/common/CategoryVisual";
+import { ProductImage } from "../components/common/ProductImage";
 import { Badge, SourceBadge } from "../components/common/Badge";
 import { ProductCard } from "../components/products/ProductCard";
 import { EmptyState, ErrorState, ProductGridSkeleton } from "../components/common/States";
@@ -75,11 +75,18 @@ export function ProductDetailPage() {
         detailQuery.data && (
           <section className="grid grid-cols-1 gap-8 rounded-3xl border border-stone-200 bg-white p-6 sm:p-10 lg:grid-cols-12">
             <div className="lg:col-span-5">
-              <CategoryVisual category={detailQuery.data.inferred_category} size="lg" />
-              <p className="mt-3 text-center text-[11px] text-stone-400">
-                Catalog imagery is not stored in enriched_items.parquet; displaying category
-                placeholder.
-              </p>
+              <ProductImage
+                imageUrl={detailQuery.data.image_url}
+                alt={detailQuery.data.product_title}
+                category={detailQuery.data.inferred_category}
+                size="lg"
+              />
+              {!detailQuery.data.image_url && (
+                <p className="mt-3 text-center text-[11px] text-stone-400">
+                  No product image available in Amazon metadata; displaying category
+                  placeholder.
+                </p>
+              )}
             </div>
 
             <div className="flex flex-col lg:col-span-7">
@@ -209,6 +216,7 @@ export function ProductDetailPage() {
                 productId={sim.product_id}
                 title={sim.product_title}
                 category={sim.inferred_category}
+                imageUrl={sim.image_url}
                 price={sim.price}
                 averageRating={sim.average_rating}
                 ratingNumber={sim.rating_number}

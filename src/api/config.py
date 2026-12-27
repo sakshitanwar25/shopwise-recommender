@@ -43,6 +43,7 @@ class ApiSettings(BaseSettings):
     # Artifact & dataset paths (configurable via environment; never via client input)
     train_path: Path = Path("data/processed/train_interactions.parquet")
     items_path: Path = Path("data/processed/enriched_items.parquet")
+    raw_metadata_path: Path = Path("data/raw/meta_All_Beauty.jsonl.gz")
     embeddings_path: Path = Path("data/processed/item_embeddings_v2.parquet")
     item_item_cf_dir: Path = Path("data/models/item_item_cf")
     implicit_als_dir: Path = Path("data/models/implicit_als")

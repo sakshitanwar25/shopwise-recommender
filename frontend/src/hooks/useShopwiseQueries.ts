@@ -42,30 +42,30 @@ export function useProducts(params: {
   });
 }
 
-export function useProductDetail(productId: number | null) {
+export function useProductDetail(productId: string | null) {
   return useQuery({
     queryKey: ["product", productId],
-    queryFn: () => shopwiseApi.getProductDetail(productId as number),
-    enabled: productId !== null && productId > 0,
+    queryFn: () => shopwiseApi.getProductDetail(productId as string),
+    enabled: productId !== null && productId.length > 0,
     staleTime: 5 * 60_000,
   });
 }
 
 export function useSimilarProducts(
-  productId: number | null,
+  productId: string | null,
   k = 8,
   method: SimilarityMethod = "auto",
 ) {
   return useQuery({
     queryKey: ["similar", productId, k, method],
-    queryFn: () => shopwiseApi.getSimilarProducts({ productId: productId as number, k, method }),
-    enabled: productId !== null && productId > 0,
+    queryFn: () => shopwiseApi.getSimilarProducts({ productId: productId as string, k, method }),
+    enabled: productId !== null && productId.length > 0,
     staleTime: 2 * 60_000,
   });
 }
 
 export function useRecommendations(params: {
-  userId: number | null;
+  userId: string | null;
   k?: number;
   excludeSeen?: boolean;
   category?: string | null;
@@ -75,13 +75,13 @@ export function useRecommendations(params: {
     queryKey: ["recommendations", params],
     queryFn: () =>
       shopwiseApi.getRecommendations({
-        userId: params.userId as number,
+        userId: params.userId as string,
         k: params.k ?? 12,
         excludeSeen: params.excludeSeen ?? true,
         category: params.category ?? null,
         includeScores: params.includeScores ?? true,
       }),
-    enabled: params.userId !== null && params.userId > 0,
+    enabled: params.userId !== null && params.userId.length > 0,
     staleTime: 60_000,
   });
 }
@@ -94,11 +94,11 @@ export function useSampleUsers(limit = 8) {
   });
 }
 
-export function useUserHistory(userId: number | null, limit = 20) {
+export function useUserHistory(userId: string | null, limit = 20) {
   return useQuery({
     queryKey: ["user-history", userId, limit],
-    queryFn: () => shopwiseApi.getUserHistory(userId as number, limit),
-    enabled: userId !== null && userId > 0,
+    queryFn: () => shopwiseApi.getUserHistory(userId as string, limit),
+    enabled: userId !== null && userId.length > 0,
     staleTime: 60_000,
   });
 }

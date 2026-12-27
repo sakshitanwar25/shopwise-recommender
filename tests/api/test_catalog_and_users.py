@@ -95,3 +95,36 @@ def test_recommendations_and_similar_include_optional_catalog_metadata(
     assert "price" in sim_item
     assert "average_rating" in sim_item
     assert "rating_number" in sim_item
+    assert "image_url" in sim_item
+
+
+def test_load_image_urls_from_raw_metadata(tmp_path) -> None:
+    import gzip
+    import json
+
+    from src.api.services.model_service import _load_image_urls
+
+    meta_path = tmp_path / "meta.jsonl.gz"
+    records = [
+        {
+            "parent_asin": "B001",
+            "images": [
+                {"variant": "PT01", "large": "https://example.com/pt01.jpg"},
+                {"variant": "MAIN", "large": "https://example.com/main.jpg", "thumb": "https://example.com/t.jpg"},
+            ],
+        },
+        {
+            "parent_asin": "B002",
+            "images": [{"variant": "MAIN", "large": "http://insecure.example.com/bad.jpg"}],
+        },
+        {
+            "parent_asin": "OTHER",
+            "images": [{"variant": "MAIN", "large": "https://example.com/skip.jpg"}],
+        },
+    ]
+    with gzip.open(meta_path, "wt", encoding="utf-8") as fh:
+        for rec in records:
+            fh.write(json.dumps(rec) + "\n")
+
+    urls = _load_image_urls(meta_path, {"B001", "B002"})
+    assert urls == {"B001": "https://example.com/main.jpg"}

@@ -1,7 +1,7 @@
 import { Link } from "react-router-dom";
 import { ArrowRight, Star } from "lucide-react";
 import type { RecommendedProduct } from "../../types/api";
-import { CategoryVisual } from "../common/CategoryVisual";
+import { ProductImage } from "../common/ProductImage";
 import { SourceBadge } from "../common/Badge";
 import {
   buildExplanation,
@@ -25,7 +25,9 @@ export function RecommendationCard({
     <article className="flex flex-col rounded-2xl border border-stone-200 bg-white p-4 transition hover:border-teal-300 hover:shadow-sm">
       <div className="flex items-start gap-4">
         <Link to={`/products/${item.product_id}`} className="w-28 shrink-0">
-          <CategoryVisual
+          <ProductImage
+            imageUrl={item.image_url}
+            alt={item.product_title || `Product ${item.product_id}`}
             category={item.inferred_category}
             size="sm"
             label={`Rank #${item.rank}`}
