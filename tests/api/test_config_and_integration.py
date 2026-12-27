@@ -44,7 +44,13 @@ def test_api_settings_env_and_docker_files(monkeypatch: pytest.MonkeyPatch) -> N
     reason="Real pretrained model and processed dataset artifacts unavailable",
 )
 def test_real_artifact_api_end_to_end_smoke() -> None:
-    app = create_app(ApiSettings())
+    app = create_app(
+        ApiSettings(
+            _env_file=None,
+            api_auth_enabled=False,
+            rate_limit_enabled=False,
+        )
+    )
     with TestClient(app) as client:
         assert client.get("/health").status_code == 200
         ready = client.get("/ready")

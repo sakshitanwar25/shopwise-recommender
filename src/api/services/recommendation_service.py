@@ -13,15 +13,25 @@ from src.api.exceptions import (
     ResourceNotFoundError,
 )
 from src.api.schemas.products import (
+    CatalogProductItem,
+    CategoriesResponse,
+    CategorySummaryItem,
     ProductDetailResponse,
+    ProductListResponse,
     SimilarProductItem,
     SimilarProductsResponse,
+    TrendingProductItem,
+    TrendingProductsResponse,
 )
 from src.api.schemas.recommendations import (
     BatchRecommendationItemResult,
     BatchRecommendationResponse,
     RecommendationResponse,
     RecommendedProduct,
+    SampleUserItem,
+    SampleUsersResponse,
+    UserHistoryItem,
+    UserHistoryResponse,
 )
 from src.api.services.model_service import ModelService
 
@@ -156,7 +166,10 @@ class RecommendationService:
             cat = rec.metadata.get("inferred_category")
             if cat is None and catalog is not None:
                 cat = catalog.categories.get(rec.item_id)
-            title = catalog.titles.get(rec.item_id) if catalog is not None else None
+            row = catalog.get(rec.item_id) if catalog is not None else None
+            title = (catalog.titles.get(rec.item_id) if catalog is not None else None) or (
+                row.get("product_title") if row else None
+            )
             items.append(
                 RecommendedProduct(
                     product_id=rec.item_id,
@@ -165,6 +178,9 @@ class RecommendationService:
                     sources=list(rec.sources),
                     inferred_category=str(cat) if cat else None,
                     product_title=title or None,
+                    price=row.get("price") if row else None,
+                    average_rating=row.get("average_rating") if row else None,
+                    rating_number=row.get("rating_number") if row else None,
                 )
             )
         return items
@@ -475,17 +491,22 @@ class RecommendationService:
                 max(0.0, time.perf_counter() - t0)
             )
         catalog = self.models.catalog
-        items = [
-            SimilarProductItem(
-                product_id=iid,
-                rank=idx,
-                score=round(float(score), 6),
-                source="item_item_cf" if method_used == "item_item_cf" else "content_based",
-                inferred_category=catalog.categories.get(iid) if catalog else None,
-                product_title=(catalog.titles.get(iid) or None) if catalog else None,
+        items: list[SimilarProductItem] = []
+        for idx, (iid, score) in enumerate(neighbors, start=1):
+            row = catalog.get(iid) if catalog else None
+            items.append(
+                SimilarProductItem(
+                    product_id=iid,
+                    rank=idx,
+                    score=round(float(score), 6),
+                    source="item_item_cf" if method_used == "item_item_cf" else "content_based",
+                    inferred_category=catalog.categories.get(iid) if catalog else None,
+                    product_title=(catalog.titles.get(iid) or None) if catalog else None,
+                    price=row.get("price") if row else None,
+                    average_rating=row.get("average_rating") if row else None,
+                    rating_number=row.get("rating_number") if row else None,
+                )
             )
-            for idx, (iid, score) in enumerate(neighbors, start=1)
-        ]
         resp = SimilarProductsResponse(
             product_id=int(product_id),
             method_used=method_used,
@@ -495,3 +516,152 @@ class RecommendationService:
         if self._cache is not None and self.models.settings.cache_enabled:
             self._cache.set(cache_key, resp)
         return resp
+
+    def list_products(
+        self,
+        *,
+        query: str | None = None,
+        category: str | None = None,
+        sort: str = "rating_count",
+        limit: int = 24,
+        offset: int = 0,
+    ) -> ProductListResponse:
+        """Browse and search real catalog items strictly from enriched_items.parquet."""
+        if not self.models.product_catalog_ready or self.models.catalog is None:
+            raise ModelNotReadyError("Product catalog is unavailable.")
+        if sort not in {"rating_count", "rating", "price_asc", "price_desc", "title"}:
+            raise InvalidRequestError(
+                "sort must be one of: rating_count, rating, price_asc, price_desc, title"
+            )
+        rows, total = self.models.catalog.list_products(
+            query=query,
+            category=category,
+            sort=sort,
+            limit=limit,
+            offset=offset,
+        )
+        items = [
+            CatalogProductItem(
+                product_id=r["product_id"],
+                source_item_id=r.get("source_item_id"),
+                product_title=r["product_title"],
+                inferred_category=r["inferred_category"],
+                price=r.get("price"),
+                average_rating=r.get("average_rating"),
+                rating_number=r.get("rating_number"),
+            )
+            for r in rows
+        ]
+        return ProductListResponse(
+            items=items,
+            total=total,
+            offset=offset,
+            limit=limit,
+            query=(query or "").strip() or None,
+            category=category,
+            sort=sort,
+        )
+
+    def list_categories(self) -> CategoriesResponse:
+        """Return actual category names and product counts from the loaded catalog."""
+        if not self.models.product_catalog_ready or self.models.catalog is None:
+            raise ModelNotReadyError("Product catalog is unavailable.")
+        summaries = self.models.catalog.category_summaries()
+        return CategoriesResponse(
+            categories=[
+                CategorySummaryItem(name=name, product_count=count)
+                for name, count in summaries
+            ],
+            total_products=len(self.models.catalog),
+        )
+
+    def get_trending_products(
+        self,
+        *,
+        k: int = 12,
+        category: str | None = None,
+    ) -> TrendingProductsResponse:
+        """Return top trending products strictly from PopularityRecommender."""
+        if (
+            not self.models.product_catalog_ready
+            or self.models.catalog is None
+            or self.models.popularity_recommender is None
+        ):
+            raise ModelNotReadyError("Popularity recommender or catalog is unavailable.")
+        max_k = self.models.settings.max_k
+        if k <= 0 or k > max_k:
+            raise InvalidRequestError(f"k must be between 1 and {max_k}")
+
+        pop = self.models.popularity_recommender
+        if category is not None:
+            ranked_ids = pop._category_rankings.get(category, [])[:k]
+            scores_map = pop._category_scores.get(category, {})
+        else:
+            ranked_ids = pop._ranking[:k]
+            scores_map = pop._global_scores
+
+        items: list[TrendingProductItem] = []
+        for idx, iid in enumerate(ranked_ids, start=1):
+            row = self.models.catalog.get(iid)
+            if row is None:
+                continue
+            items.append(
+                TrendingProductItem(
+                    product_id=row["product_id"],
+                    source_item_id=row.get("source_item_id"),
+                    product_title=row["product_title"],
+                    inferred_category=row["inferred_category"],
+                    price=row.get("price"),
+                    average_rating=row.get("average_rating"),
+                    rating_number=row.get("rating_number"),
+                    rank=idx,
+                    popularity_score=round(float(scores_map.get(iid, 0.0)), 4),
+                )
+            )
+        return TrendingProductsResponse(
+            items=items,
+            category=category,
+            count=len(items),
+        )
+
+    def get_sample_users(self, *, limit: int = 8) -> SampleUsersResponse:
+        """Return anonymous sample user IDs from training data."""
+        if self.models.history_store is None:
+            raise ModelNotReadyError("Interaction history store is unavailable.")
+        picked, total_users = self.models.history_store.sample_users(limit=limit)
+        return SampleUsersResponse(
+            users=[
+                SampleUserItem(user_id=uid, interaction_count=cnt, segment=seg)
+                for uid, cnt, seg in picked
+            ],
+            total_training_users=total_users,
+        )
+
+    def get_user_history(self, *, user_id: int, limit: int = 20) -> UserHistoryResponse:
+        """Return recent anonymized training interactions joined with catalog metadata."""
+        if self.models.history_store is None or self.models.catalog is None:
+            raise ModelNotReadyError("History store or product catalog is unavailable.")
+        history = self.models.history_store.get_user_history(int(user_id))
+        recent = list(reversed(history))[:limit]
+        items: list[UserHistoryItem] = []
+        for entry in recent:
+            iid = int(entry["item_id"])
+            row = self.models.catalog.get(iid)
+            ts = entry["event_ts"]
+            items.append(
+                UserHistoryItem(
+                    product_id=iid,
+                    product_title=row["product_title"] if row else None,
+                    inferred_category=row["inferred_category"] if row else None,
+                    price=row.get("price") if row else None,
+                    rating=float(entry["rating"]) if entry.get("rating") is not None else None,
+                    average_rating=row.get("average_rating") if row else None,
+                    rating_number=row.get("rating_number") if row else None,
+                    event_ts=ts.isoformat() if hasattr(ts, "isoformat") else str(ts),
+                )
+            )
+        return UserHistoryResponse(
+            user_id=int(user_id),
+            items=items,
+            total_interactions=len(history),
+        )

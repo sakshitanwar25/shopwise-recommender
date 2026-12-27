@@ -35,9 +35,38 @@ jobs:
       - name: Run pytest suite
         run: uv run pytest -q
 
+  frontend-check:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install frontend dependencies
+        run: if [ -f package-lock.json ]; then npm ci; else npm install; fi
+
+      - name: TypeScript typecheck
+        run: npm run typecheck
+
+      - name: ESLint check
+        run: npm run lint
+
+      - name: Run frontend unit and route tests
+        run: npm test
+
+      - name: Build production bundle
+        run: npm run build
+
   docker-build:
     runs-on: ubuntu-latest
-    needs: lint-and-test
+    needs: [lint-and-test, frontend-check]
     permissions:
       contents: read
       packages: write

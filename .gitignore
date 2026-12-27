@@ -3,6 +3,11 @@
 .venv_cpu/
 .venv_backup/
 
+# Frontend build / deps
+frontend/node_modules/
+frontend/dist/
+frontend/.env
+
 # Environment variables / secrets
 .env
 

@@ -11,7 +11,12 @@ from starlette.concurrency import run_in_threadpool
 from src.api.config import ApiSettings, get_settings
 from src.api.exceptions import register_exception_handlers
 from src.api.middleware import RequestLoggingMiddleware
-from src.api.routes import health_router, products_router, recommendations_router
+from src.api.routes import (
+    health_router,
+    products_router,
+    recommendations_router,
+    users_router,
+)
 from src.api.security import SecurityMiddleware
 from src.api.services import ModelService, RecommendationService
 from src.observability import (
@@ -118,6 +123,7 @@ def create_app(
     app.include_router(health_router)
     app.include_router(recommendations_router)
     app.include_router(products_router)
+    app.include_router(users_router)
 
     return app
 

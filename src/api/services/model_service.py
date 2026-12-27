@@ -102,6 +102,38 @@ class CompactHistoryStore:
             )
         return rows
 
+    def sample_users(self, limit: int = 8) -> tuple[list[tuple[int, int, str]], int]:
+        """Return deterministic anonymous sample user IDs across activity levels."""
+        if self._user_ids.size == 0:
+            return [], 0
+        unique_ids, counts = np.unique(self._user_ids, return_counts=True)
+        total_users = int(unique_ids.size)
+        order = np.argsort(-counts, kind="mergesort")
+
+        def _segment(count: int) -> str:
+            if count >= 10:
+                return "power"
+            if count >= 4:
+                return "active"
+            return "light"
+
+        picked: list[tuple[int, int, str]] = []
+        seen_idx: set[int] = set()
+        # Pick top power users, middle active users, and a light user deterministically
+        target_positions = [0, 1, 2, total_users // 4, total_users // 2, (total_users * 3) // 4]
+        for raw_pos in range(total_users):
+            if len(picked) >= limit:
+                break
+            pos = target_positions[raw_pos] if raw_pos < len(target_positions) else raw_pos
+            if pos >= total_users or pos in seen_idx:
+                continue
+            seen_idx.add(pos)
+            idx = int(order[pos])
+            cnt = int(counts[idx])
+            picked.append((int(unique_ids[idx]), cnt, _segment(cnt)))
+
+        return picked, total_users
+
 
 class ProductCatalog:
     """In-memory catalog lookup loaded once from enriched_items.parquet."""
@@ -204,6 +236,87 @@ class ProductCatalog:
 
     def get(self, product_id: int) -> dict[str, Any] | None:
         return self._items.get(int(product_id))
+
+    def category_summaries(self) -> list[tuple[str, int]]:
+        """Return (category_name, product_count) sorted by count descending."""
+        return sorted(
+            ((cat, len(ids)) for cat, ids in self.category_items.items()),
+            key=lambda pair: (-pair[1], pair[0]),
+        )
+
+    def list_products(
+        self,
+        *,
+        query: str | None = None,
+        category: str | None = None,
+        sort: str = "rating_count",
+        limit: int = 24,
+        offset: int = 0,
+    ) -> tuple[list[dict[str, Any]], int]:
+        """Search, filter, sort, and paginate in-memory catalog metadata."""
+        q_norm = (query or "").strip().lower()
+        q_tokens = [tok for tok in q_norm.split() if tok]
+
+        if category is not None:
+            candidate_ids = self.category_items.get(category, set())
+            rows_iter = (self._items[iid] for iid in candidate_ids if iid in self._items)
+        else:
+            rows_iter = iter(self._items.values())
+
+        matched: list[dict[str, Any]] = []
+        for row in rows_iter:
+            if q_tokens:
+                haystack = " ".join(
+                    str(part or "")
+                    for part in (
+                        row.get("product_title"),
+                        row.get("inferred_category"),
+                        row.get("source_item_id"),
+                        row.get("product_description"),
+                    )
+                ).lower()
+                if not all(tok in haystack for tok in q_tokens):
+                    continue
+            matched.append(row)
+
+        if sort == "rating":
+            matched.sort(
+                key=lambda r: (
+                    r["average_rating"] is None,
+                    -(r["average_rating"] or 0.0),
+                    -(r["rating_number"] or 0),
+                    r["product_id"],
+                )
+            )
+        elif sort == "price_asc":
+            matched.sort(
+                key=lambda r: (
+                    r["price"] is None,
+                    r["price"] if r["price"] is not None else float("inf"),
+                    r["product_id"],
+                )
+            )
+        elif sort == "price_desc":
+            matched.sort(
+                key=lambda r: (
+                    r["price"] is None,
+                    -(r["price"] if r["price"] is not None else 0.0),
+                    r["product_id"],
+                )
+            )
+        elif sort == "title":
+            matched.sort(key=lambda r: (str(r["product_title"]).lower(), r["product_id"]))
+        else:  # rating_count (default)
+            matched.sort(
+                key=lambda r: (
+                    -(r["rating_number"] or 0),
+                    -(r["average_rating"] or 0.0),
+                    r["product_id"],
+                )
+            )
+
+        total = len(matched)
+        return matched[offset : offset + limit], total
 
     def __len__(self) -> int:
         return len(self._items)

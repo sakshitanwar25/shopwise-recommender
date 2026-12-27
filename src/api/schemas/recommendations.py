@@ -93,6 +93,9 @@ class RecommendedProduct(BaseModel):
         default=None,
         examples=["Patanjali Moisturizer Cream - Pack of 2"],
     )
+    price: float | None = Field(default=None, examples=[19.99])
+    average_rating: float | None = Field(default=None, examples=[4.5])
+    rating_number: int | None = Field(default=None, examples=[120])
 
 
 class RecommendationResponse(BaseModel):
@@ -151,3 +154,40 @@ class BatchRecommendationResponse(BaseModel):
     succeeded_users: int = Field(ge=0)
     failed_users: int = Field(ge=0)
     total_latency_ms: float = Field(ge=0.0)
+
+
+class SampleUserItem(BaseModel):
+    """Anonymous sample user identifier and training interaction count."""
+
+    user_id: int
+    interaction_count: int = Field(ge=0)
+    segment: str = Field(examples=["power", "active", "light", "cold_start"])
+
+
+class SampleUsersResponse(BaseModel):
+    """Sample anonymous user IDs derived from training data for testing/discovery."""
+
+    users: list[SampleUserItem]
+    total_training_users: int = Field(ge=0)
+    cold_start_example_user_id: int = Field(default=999999999999)
+
+
+class UserHistoryItem(BaseModel):
+    """Anonymized past interaction joined with product catalog metadata."""
+
+    product_id: int
+    product_title: str | None = None
+    inferred_category: str | None = None
+    price: float | None = None
+    rating: float | None = None
+    average_rating: float | None = None
+    rating_number: int | None = None
+    event_ts: str
+
+
+class UserHistoryResponse(BaseModel):
+    """Recent training interactions for an anonymous user ID."""
+
+    user_id: int
+    items: list[UserHistoryItem]
+    total_interactions: int = Field(ge=0)

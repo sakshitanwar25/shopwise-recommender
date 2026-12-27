@@ -141,7 +141,10 @@ def build_synthetic_model_service(tmp_path: Path) -> ModelService:
     ranker = WeightedLinearRanker()
 
     settings = ApiSettings(
+        _env_file=None,
         load_models_on_startup=False,
+        api_auth_enabled=False,
+        rate_limit_enabled=False,
         max_k=20,
         max_batch_size=5,
         default_pool_size=4,
